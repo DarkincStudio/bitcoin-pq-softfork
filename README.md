@@ -74,8 +74,8 @@ git clone --branch v32.1 --depth 1 https://github.com/bitcoin/bitcoin.git bitcoi
 # 2. Check, then apply, each patch in order (0001 then 0002 … 0005)
 for p in patches/*.patch; do
   echo "Checking $p"
-  git -C bitcoin apply --check "$p"
-  git -C bitcoin apply "$p"
+  git -C bitcoin apply --check "$PWD/$p"
+  git -C bitcoin apply "$PWD/$p"
 done
 ```
 
