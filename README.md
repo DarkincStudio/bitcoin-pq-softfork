@@ -36,7 +36,10 @@ videos are in [`presentation/`](presentation/).
 
 ```
 README.md                  this file
-LICENSE                    MIT (original work in this repository)
+LICENSE                    licences (MIT for most original work and the
+                           Core patches; BSD-3-Clause for the BIP texts)
+BIPS_PIN.txt              bitcoin/bips commit for bip-0360.mediawiki and
+                           the official construction vectors
 PROGRESS.md                status and open review items
 docs/BIP-DRAFT.md          BIP-style specification + design notes
 patches/                   git format-patch series against Bitcoin Core v32.1
@@ -46,8 +49,11 @@ tools/                     gen_test_vectors.py, check_bip360_vectors.py,
                            bench_verify.c, pq_verify_bench.cpp
 scripts/build.sh           clone liboqs + (if needed) v32.1, apply patches, build
 scripts/run_tests.sh       unit, functional and BIP-360 vector tests
+scripts/bench.sh           optional: build and run tools/pq_verify_bench.cpp
 LIBOQS_PIN.txt             liboqs 0.16.0 pin and required portable-build flags
-bip-0360.mediawiki         BIP-360 v0.12.1 text (BSD-3-Clause; see attribution below)
+bip-0360.mediawiki         BIP-360 text from bitcoin/bips (BSD-3-Clause;
+                           see attribution below). Version 0.12.1 plus the
+                           typo and citation fixes in commit 5fd96e901f0e
 presentation/              demo videos (1080×1920 and 1920×1080) and one-page brief
 ```
 
@@ -105,9 +111,9 @@ bitcoin/build-pq/bin/test_bitcoin --run_test=p2mr_pq_tests
 python3 bitcoin/build-pq/test/functional/feature_p2mr_pq.py
 ```
 
-`scripts/run_tests.sh` also checks the official BIP-360 construction vectors. It clones
-`bitcoin/bips` into `bips-ref/` (sparse, BIP-360 only) if that checkout is not already present.
-To run the vector check on its own:
+`scripts/build.sh` (and `scripts/run_tests.sh` if needed) clone `bitcoin/bips` into
+`bips-ref/` (sparse, BIP-360 only), checked out at the commit in `BIPS_PIN.txt`, so
+the official construction-vector check can run. To run that check on its own:
 
 ```bash
 git clone --depth 1 --filter=blob:none --sparse https://github.com/bitcoin/bips.git bips-ref
@@ -215,11 +221,20 @@ Still open, mostly design decisions:
 
 ## Licence
 
-Original work in this repository (patches, docs, tools, scripts, test vectors and
-presentation materials) is under the **MIT Licence**. See [`LICENSE`](LICENSE).
-Copyright (c) 2026 Dark Inc / DarkincStudio.
+See [`LICENSE`](LICENSE) for the full text. In short:
 
-[`bip-0360.mediawiki`](bip-0360.mediawiki) is the BIP-360 draft (version 0.12.1)
-by Hunter Beast, Ethan Heilman and Isabel Foxen Duke, and is licensed under the
-**3-clause BSD licence**. See the copyright section in that file. It is included
-here for reference, with attribution, and is not covered by the MIT Licence.
+- The files in `patches/` are patches against Bitcoin Core v32.1 and are a
+  derivative of Bitcoin Core, which is MIT-licensed, Copyright (c) The Bitcoin
+  Core developers. Modifications in those patches that are original to this
+  project are also MIT, Copyright (c) 2026 Dark Inc / DarkincStudio.
+- [`bip-0360.mediawiki`](bip-0360.mediawiki) is the BIP-360 draft by Hunter
+  Beast, Ethan Heilman and Isabel Foxen Duke, under the **3-clause BSD
+  licence**. The copy here is the unmodified file from bitcoin/bips commit
+  [`5fd96e901f0e`](https://github.com/bitcoin/bips/commit/5fd96e901f0e92c94ed22d6f8e38222384fede09)
+  (2 December 2026), which is Version 0.12.1 plus typo and citation fixes.
+- [`docs/BIP-DRAFT.md`](docs/BIP-DRAFT.md), the companion specification for the
+  PQ opcodes, is under the **3-clause BSD licence** (BIP convention),
+  Copyright (c) 2026 Dark Inc / DarkincStudio.
+- Other original work in this repository (tools, scripts, test vectors,
+  presentation materials, and the remaining documentation) is under the
+  **MIT Licence**, Copyright (c) 2026 Dark Inc / DarkincStudio.

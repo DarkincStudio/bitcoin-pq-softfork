@@ -1,5 +1,5 @@
 From 8469c5a9eacf6e60bd13a8ee2c5b59a01af7cc1e Mon Sep 17 00:00:00 2001
-From: pq-softfork prototype <pq@local>
+From: DarkincStudio <364791630+DarkincStudio@users.noreply.github.com>
 Date: Mon, 30 Nov 2026 17:36:00 +0000
 Subject: [PATCH 5/5] pq-softfork: R11 - keep Falcon, name it Falcon-512
  (round-3 Falcon, not FIPS 206); rename OP_CHECKFNSIG* -> OP_CHECKFALCONSIG*

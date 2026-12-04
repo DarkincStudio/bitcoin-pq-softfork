@@ -1,5 +1,5 @@
 From 32da486c43765fdf2abc94ce79ccfc392a42d0f7 Mon Sep 17 00:00:00 2001
-From: pq-softfork prototype <pq@local>
+From: DarkincStudio <364791630+DarkincStudio@users.noreply.github.com>
 Date: Mon, 30 Nov 2026 12:59:35 +0000
 Subject: [PATCH 4/5] pq-softfork: review fixes - large-element rule (no
  dup/hash >520B in PQ leaves), portable liboqs pin enforced, weights

@@ -1,5 +1,5 @@
 From e4fd02f75b53c2634e85b5cccc2247b5b036a306 Mon Sep 17 00:00:00 2001
-From: pq-softfork prototype <pq@local>
+From: DarkincStudio <364791630+DarkincStudio@users.noreply.github.com>
 Date: Sun, 29 Nov 2026 09:58:32 +0000
 Subject: [PATCH 3/5] pq-softfork: deployment bits 3/4
  (VERSIONBITS_NUM_BITS=5), off by default on regtest (opt in via -vbparams),

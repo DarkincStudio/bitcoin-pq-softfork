@@ -1,5 +1,5 @@
 From 60c13f7ba47c97d43a25c146c217f0160e798d21 Mon Sep 17 00:00:00 2001
-From: pq-softfork prototype <pq@local>
+From: DarkincStudio <364791630+DarkincStudio@users.noreply.github.com>
 Date: Sun, 29 Nov 2026 09:48:14 +0000
 Subject: [PATCH 2/5] pq-softfork: unit tests, vectors, functional test, policy
  fix, SLH weight 1000

@@ -1,5 +1,5 @@
 From b8b0795c2a46388998fcb26a3df41d817e88fcf0 Mon Sep 17 00:00:00 2001
-From: pq-softfork prototype <pq@local>
+From: DarkincStudio <364791630+DarkincStudio@users.noreply.github.com>
 Date: Thu, 26 Nov 2026 14:39:39 +0000
 Subject: [PATCH 1/5] pq-softfork: P2MR (BIP-360) + PQ signature opcodes via
  liboqs (prototype)

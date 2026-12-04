@@ -143,7 +143,7 @@ practical cost of PQ signatures.
 
 ## Validation cost and DoS
 
-Benchmark on the build box (Intel Xeon, one core). liboqs is the **portable** build that consensus now
+Benchmark on an x86_64 Linux machine (Intel Xeon, one core). liboqs is the **portable** build that consensus now
 requires (no AVX2 code paths, see R7). Output files: `test-vectors/bench_verify_portable_output.txt`
 (`tools/pq_verify_bench.cpp`) and `test-vectors/worstcase_block_bench_output.txt`
 (`PQ_BENCH=1 test_bitcoin -t p2mr_pq_tests/p2mr_pq_worstcase_bench`).
@@ -228,7 +228,7 @@ including PQ signatures, fund Schnorr checks at the same rate as in Taproot toda
   vendored, like libsecp256k1), including bit-exact acceptance rules and constant behaviour on malformed input.
 - **Falcon.** Signing needs careful floating-point and constant-time handling (a side-channel risk for
   wallets). FIPS 206 is not final yet, and its encodings may differ from round-3 Falcon.
-- **SLH-DSA.** Huge signatures; slow signing (about 0.5 s on this box, a problem for hardware wallets).
+- **SLH-DSA.** Huge signatures; slow signing (about 0.5 s on an x86_64 Linux machine, a problem for hardware wallets).
   The 128s parameter set is stateless, so many signatures are safe, but each spend costs about 2 kvB.
 - **Block space and fees.** PQ spends are 4.5–19× a P2TR key-path spend. Mass migration would congest blocks.
 - **Malleability.** Signatures are covered by the wtxid only (SegWit), as usual. ML-DSA and SLH-DSA are

@@ -15,7 +15,27 @@ if [ ! -f "$ROOT/bitcoin/src/script/pqsig.cpp" ]; then
   done
 fi
 
-sudo apt-get install -y cmake ninja-build g++ libboost-dev libevent-dev libsqlite3-dev pkg-config
+# Install Debian build deps only if they are missing (needs sudo when something is not installed).
+DEPS=(cmake ninja-build g++ libboost-dev libevent-dev libsqlite3-dev pkg-config)
+missing=()
+for pkg in "${DEPS[@]}"; do
+  if ! dpkg -s "$pkg" >/dev/null 2>&1; then
+    missing+=("$pkg")
+  fi
+done
+if [ ${#missing[@]} -gt 0 ]; then
+  sudo apt-get install -y "${missing[@]}"
+fi
+# Official BIP-360 construction vectors (pinned; needed by tools/check_bip360_vectors.py).
+BIPS_PIN="$(awk 'NR==1{print; exit}' "$ROOT/BIPS_PIN.txt")"
+if [ ! -f "$ROOT/bips-ref/bip-0360/ref-impl/common/tests/data/p2mr_construction.json" ]; then
+  rm -rf "$ROOT/bips-ref"
+  git clone --filter=blob:none --sparse https://github.com/bitcoin/bips.git "$ROOT/bips-ref"
+  git -C "$ROOT/bips-ref" sparse-checkout set bip-0360
+  git -C "$ROOT/bips-ref" fetch --depth 1 origin "$BIPS_PIN"
+  git -C "$ROOT/bips-ref" checkout --detach "$BIPS_PIN"
+fi
+
 [ -d "$ROOT/liboqs" ] || git clone --depth 1 --branch 0.16.0 https://github.com/open-quantum-safe/liboqs.git "$ROOT/liboqs"
 ALGS="SIG_ml_dsa_44;SIG_slh_dsa_pure_sha2_128s;SIG_falcon_padded_512"
 # Consensus build (review response R7): portable C only, no runtime CPU dispatch, no OpenSSL.

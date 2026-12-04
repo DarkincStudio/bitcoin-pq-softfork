@@ -10,7 +10,7 @@
 
 - Falcon is kept and named **Falcon-512** everywhere. It is round-3 Falcon from liboqs, to be replaced by FIPS 206 FN-DSA once that is final.
 - Opcodes renamed `OP_CHECKFNSIG*` → `OP_CHECKFALCONSIG*`. The rename is cosmetic: same bytes 0xd6–0xd8, same consensus rules.
-- `scripts/run_tests.sh` passes: unit tests, worst-case benchmark, 10 functional tests, and 13/13 BIP-360 vectors.
+- `scripts/run_tests.sh` passes: unit tests, worst-case benchmark, 8 functional tests, and 13/13 BIP-360 vectors.
 
 ## Fixed in the review session (2026-11-30)
 

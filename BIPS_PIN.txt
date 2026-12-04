@@ -1,0 +1,7 @@
+5fd96e901f0e92c94ed22d6f8e38222384fede09
+bitcoin/bips (https://github.com/bitcoin/bips)
+
+This pins the BIP-360 text and the official construction-vector files
+under bip-0360/ref-impl/. The commit is "bip360: fix P2PK example, BIP
+350 reference and typos" (2026-12-02). bip-0360.mediawiki in this
+repository is that file, unmodified.
