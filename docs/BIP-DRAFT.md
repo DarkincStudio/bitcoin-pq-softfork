@@ -198,9 +198,9 @@ including PQ signatures, fund Schnorr checks at the same rate as in Taproot toda
 7. **Sighash `key_version` = scheme id.** BIP-360 says P2MR uses the BIP-342 message unchanged. That
    is true here for Schnorr; PQ opcodes use key_version 1, 2 or 3, which BIP-342 reserves for new key types.
 8. **Validation weights** (150/1100/100) are our own, derived from the portable-build benchmark above.
-11. **Large-element rule** (no duplicating or hashing elements over 520 bytes in PQ leaves) is our own addition; see R1.
-9. **Policy**: depth-zero trees and annexes are non-standard. BIP-360 defines only consensus.
-10. Old BIP-360 drafts (P2QRH, ≤ v0.7) had an "attestation" structure, algorithm-ID bitmasks and
+9. **Large-element rule** (no duplicating or hashing elements over 520 bytes in PQ leaves) is our own addition; see R1.
+10. **Policy**: depth-zero trees and annexes are non-standard. BIP-360 defines only consensus.
+11. Old BIP-360 drafts (P2QRH, ≤ v0.7) had an "attestation" structure, algorithm-ID bitmasks and
     witness v3. None of that is used; the current text superseded it.
 
 ## Test vectors

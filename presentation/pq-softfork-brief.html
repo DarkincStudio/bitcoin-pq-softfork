@@ -292,7 +292,7 @@ ol.steps li {
   </section>
   <section>
     <h2>The fix</h2>
-    <p class="muted" style="margin-bottom:1.6mm">BIP-360 Pay-to-Merkle-Root (P2MR, SegWit v2, <span style="font-family:var(--mono);font-size:7.6pt;color:var(--text)">bc1z…</span> / <span style="font-family:var(--mono);font-size:7.6pt;color:var(--text)">bcrt1z…</span>) plus companion opcodes for SLH-DSA, ML-DSA and Falcon-512, via liboqs. No cryptography is written in this prototype; the node is a wrapper around vetted implementations.</p>
+    <p class="muted" style="margin-bottom:1.6mm">BIP-360 Pay-to-Merkle-Root (P2MR, SegWit v2, <span style="font-family:var(--mono);font-size:7.6pt;color:var(--text)">bc1z…</span> / <span style="font-family:var(--mono);font-size:7.6pt;color:var(--text)">bcrt1z…</span>) plus companion opcodes for SLH-DSA, ML-DSA and Falcon-512, via liboqs. No cryptography is written in this prototype; the node is a wrapper around pinned implementations.</p>
     <ul class="schemes">
       <li>
         <div class="nm">SLH-DSA</div>
@@ -319,11 +319,11 @@ ol.steps li {
     </div>
     <div>
       <div class="k">Prototype test suite</div>
-      <p>Recorded 29 November 2026: unit tests (p2mr_pq, versionbits, script, transaction, sighash), <strong>feature_p2mr_pq.py</strong>, and existing Taproot / SegWit / block / mempool tests — all passed.</p>
+      <p>Recorded 30 November 2026: unit tests (p2mr_pq, versionbits, script, transaction, sighash), <strong>feature_p2mr_pq.py</strong>, and existing Taproot / SegWit / block / mempool tests — all passed.</p>
     </div>
     <div>
       <div class="k">BIP-360 vectors</div>
-      <p><strong>13/13</strong> official BIP-360 construction vectors passed (<span style="font-family:var(--mono);font-size:7.4pt">tools/check_bip360_vectors.py</span>, 29 November 2026). Three error-only vectors were skipped, as documented.</p>
+      <p><strong>13/13</strong> official BIP-360 construction vectors passed (<span style="font-family:var(--mono);font-size:7.4pt">tools/check_bip360_vectors.py</span>, 30 November 2026). Three error-only vectors were skipped, as documented.</p>
     </div>
   </div>
 </section>
@@ -355,7 +355,7 @@ ol.steps li {
         <td>1312 B</td>
         <td>2420 B</td>
         <td>1039 vB</td>
-        <td>4155 WU</td>
+        <td>4156 WU</td>
         <td class="mult">9.36×</td>
       </tr>
       <tr>
@@ -398,7 +398,7 @@ ol.steps li {
 <div class="status">
   <div>
     <h2>Honest status</h2>
-    <p>Prototype, unaudited, not submitted, not for real funds. A first security pass added DoS limits and a portable consensus build; independent review is still to come. Consensus code can still lose money if it is wrong. This is a reference implementation for review, not a release. Nothing has been posted or pushed.</p>
+    <p>Prototype, unaudited, not submitted, not for real funds. A first security pass added DoS limits and a portable consensus build; independent review is still to come. Consensus code can still lose money if it is wrong. This is a reference implementation for review, not a release. Not submitted to bitcoin-dev list.</p>
   </div>
   <div class="contact">
     <div class="handle">@Dark_inc_Studio</div>

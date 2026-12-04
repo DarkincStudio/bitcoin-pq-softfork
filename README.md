@@ -105,7 +105,9 @@ bitcoin/build-pq/bin/test_bitcoin --run_test=p2mr_pq_tests
 python3 bitcoin/build-pq/test/functional/feature_p2mr_pq.py
 ```
 
-To also check the official BIP-360 construction vectors:
+`scripts/run_tests.sh` also checks the official BIP-360 construction vectors. It clones
+`bitcoin/bips` into `bips-ref/` (sparse, BIP-360 only) if that checkout is not already present.
+To run the vector check on its own:
 
 ```bash
 git clone --depth 1 --filter=blob:none --sparse https://github.com/bitcoin/bips.git bips-ref
