@@ -1,0 +1,65 @@
+2026-11-30T17:35:54.695002Z TestFramework (INFO): PRNG seed is: 1099651199935641621
+2026-11-30T17:35:54.745573Z TestFramework (INFO): Initializing test directory /tmp/bitcoin_func_test_f9oyssxh
+2026-11-30T17:35:56.158339Z TestFramework (INFO): 1. Deployment status before activation
+2026-11-30T17:35:56.159925Z TestFramework (INFO):     node0 p2mr: defined   old node1 p2mr: never_active (hidden)
+2026-11-30T17:35:56.161550Z TestFramework (INFO):     node0 pqsig: defined   old node1 pqsig: never_active (hidden)
+2026-11-30T17:35:56.162910Z TestFramework (INFO):     P2MR regtest address: bcrt1z5ngsxw5z9v8ngr7jfx9c6xl87htk6k896gwwxhyu22vsjlxrhk4q0ym8h8
+2026-11-30T17:35:56.169395Z TestFramework (INFO): 2. Pre-activation: valid PQ spend is NON-STANDARD (mempool-script-verify-flag-failed (Witness version reserved for soft-fork upgrades))
+2026-11-30T17:35:56.174760Z TestFramework (INFO):     Pre-activation: block spending P2MR with garbage witness ACCEPTED (old rules: anyone-can-spend)
+2026-11-30T17:35:56.175961Z TestFramework (INFO): 3. Mine signalling blocks until active (regtest period 144, threshold 108)
+2026-11-30T17:35:57.331967Z TestFramework (INFO):     height 440: p2mr=active (since 432), pqsig=active (since 432); old node1: p2mr=never_active (hidden)
+2026-11-30T17:35:57.339159Z TestFramework (INFO):     earlier ML-DSA P2MR spend now accepted and confirmed
+2026-11-30T17:35:57.339247Z TestFramework (INFO): 4. Per-scheme: keygen, fund P2MR, spend with valid PQ signature, reject forgeries
+2026-11-30T17:35:57.343731Z TestFramework (INFO):   ML-DSA-44: pubkey 1312 B, sig 2420 B, leaf script 1316 B, control block 33 B
+2026-11-30T17:35:57.345501Z TestFramework (INFO):     rejected OK [ML-DSA-44 forged by other key]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:57.346498Z TestFramework (INFO):     rejected OK [ML-DSA-44 bit-flipped sig]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:57.347624Z TestFramework (INFO):     rejected OK [ML-DSA-44 sig over wrong key_version]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:57.348580Z TestFramework (INFO):     rejected OK [ML-DSA-44 truncated sig]: mempool-script-verify-flag-failed (Post-quantum signature has invalid size)
+2026-11-30T17:35:57.349507Z TestFramework (INFO):     rejected OK [ML-DSA-44 explicit 0x00 hashtype]: mempool-script-verify-flag-failed (Invalid Schnorr signature hash type)
+2026-11-30T17:35:57.350377Z TestFramework (INFO):     rejected OK [ML-DSA-44 empty sig]: mempool-script-verify-flag-failed (Script evaluated without error but finished with a false/empty top stack element)
+2026-11-30T17:35:57.351255Z TestFramework (INFO):     rejected OK [ML-DSA-44 control parity]: mempool-script-verify-flag-failed (P2MR control byte low bit must be 1)
+2026-11-30T17:35:57.352119Z TestFramework (INFO):     rejected OK [ML-DSA-44 bad merkle path]: mempool-script-verify-flag-failed (Witness program hash mismatch)
+2026-11-30T17:35:57.353404Z TestFramework (INFO):     rejected OK [ML-DSA-44 sig for other tx]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:57.358964Z TestFramework (INFO):     VALID ML-DSA-44 spend accepted + mined: txid c534e971999b0cf3..  vsize 1039 vB, weight 4156 WU
+2026-11-30T17:35:57.490832Z TestFramework (INFO):   SLH-DSA-SHA2-128s: pubkey 32 B, sig 7856 B, leaf script 34 B, control block 33 B
+2026-11-30T17:35:58.443972Z TestFramework (INFO):     rejected OK [SLH-DSA-SHA2-128s forged by other key]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:58.447313Z TestFramework (INFO):     rejected OK [SLH-DSA-SHA2-128s bit-flipped sig]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:58.938550Z TestFramework (INFO):     rejected OK [SLH-DSA-SHA2-128s sig over wrong key_version]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:58.940137Z TestFramework (INFO):     rejected OK [SLH-DSA-SHA2-128s truncated sig]: mempool-script-verify-flag-failed (Post-quantum signature has invalid size)
+2026-11-30T17:35:58.941785Z TestFramework (INFO):     rejected OK [SLH-DSA-SHA2-128s explicit 0x00 hashtype]: mempool-script-verify-flag-failed (Invalid Schnorr signature hash type)
+2026-11-30T17:35:58.942705Z TestFramework (INFO):     rejected OK [SLH-DSA-SHA2-128s empty sig]: mempool-script-verify-flag-failed (Script evaluated without error but finished with a false/empty top stack element)
+2026-11-30T17:35:58.944202Z TestFramework (INFO):     rejected OK [SLH-DSA-SHA2-128s control parity]: mempool-script-verify-flag-failed (P2MR control byte low bit must be 1)
+2026-11-30T17:35:58.945425Z TestFramework (INFO):     rejected OK [SLH-DSA-SHA2-128s bad merkle path]: mempool-script-verify-flag-failed (Witness program hash mismatch)
+2026-11-30T17:35:59.423819Z TestFramework (INFO):     rejected OK [SLH-DSA-SHA2-128s sig for other tx]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:59.430784Z TestFramework (INFO):     VALID SLH-DSA-SHA2-128s spend accepted + mined: txid 2542f18154b534c4..  vsize 2077 vB, weight 8307 WU
+2026-11-30T17:35:59.447998Z TestFramework (INFO):   Falcon-512: pubkey 897 B, sig 666 B, leaf script 901 B, control block 33 B
+2026-11-30T17:35:59.450418Z TestFramework (INFO):     rejected OK [Falcon-512 forged by other key]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:59.451999Z TestFramework (INFO):     rejected OK [Falcon-512 bit-flipped sig]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:59.453795Z TestFramework (INFO):     rejected OK [Falcon-512 sig over wrong key_version]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:59.455022Z TestFramework (INFO):     rejected OK [Falcon-512 truncated sig]: mempool-script-verify-flag-failed (Post-quantum signature has invalid size)
+2026-11-30T17:35:59.456665Z TestFramework (INFO):     rejected OK [Falcon-512 explicit 0x00 hashtype]: mempool-script-verify-flag-failed (Invalid Schnorr signature hash type)
+2026-11-30T17:35:59.457436Z TestFramework (INFO):     rejected OK [Falcon-512 empty sig]: mempool-script-verify-flag-failed (Script evaluated without error but finished with a false/empty top stack element)
+2026-11-30T17:35:59.458184Z TestFramework (INFO):     rejected OK [Falcon-512 control parity]: mempool-script-verify-flag-failed (P2MR control byte low bit must be 1)
+2026-11-30T17:35:59.458865Z TestFramework (INFO):     rejected OK [Falcon-512 bad merkle path]: mempool-script-verify-flag-failed (Witness program hash mismatch)
+2026-11-30T17:35:59.460718Z TestFramework (INFO):     rejected OK [Falcon-512 sig for other tx]: mempool-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:59.465451Z TestFramework (INFO):     VALID Falcon-512 spend accepted + mined: txid b6e50e89e1790b01..  vsize 497 vB, weight 1986 WU
+2026-11-30T17:35:59.465511Z TestFramework (INFO): 5. Hybrid 2-of-3 leaf: ML-DSA + SLH-DSA + Falcon using CHECK*SIGADD
+2026-11-30T17:35:59.469291Z TestFramework (INFO):     rejected OK [hybrid with only 1 of 3 sigs]: mempool-script-verify-flag-failed (Script evaluated without error but finished with a false/empty top stack element)
+2026-11-30T17:35:59.473313Z TestFramework (INFO):     2-of-3 (ML-DSA + Falcon) spend accepted; leaf script 2253 B
+2026-11-30T17:35:59.473406Z TestFramework (INFO): 6. Depth-zero P2MR tree is consensus anyone-can-spend but non-standard
+2026-11-30T17:35:59.477483Z TestFramework (INFO):     mempool: mempool-script-verify-flag-failed (Witness version reserved for soft-fork upgrades)
+2026-11-30T17:35:59.478474Z TestFramework (INFO):     block: accepted (BIP-360 v0.12.0 rule)
+2026-11-30T17:35:59.479026Z TestFramework (INFO): 7. Soft-fork check: old node accepts a block the upgraded node rejects
+2026-11-30T17:35:59.537051Z TestFramework (INFO):     old node (no P2MR rules): accepted block with zeroed 'signature'
+2026-11-30T17:35:59.538668Z TestFramework (INFO):     upgraded node: submitblock -> block-script-verify-flag-failed (Invalid post-quantum signature)
+2026-11-30T17:35:59.538749Z TestFramework (INFO): 8. Review response R1: re-checking one large PQ signature via OP_DUP is rejected
+2026-11-30T17:36:00.014383Z TestFramework (INFO):     rejected OK [OP_DUP of SLH-DSA signature]: mempool-script-verify-flag-failed (Elements over 520 bytes may not be duplicated or hashed in post-quantum P2MR leaves)
+2026-11-30T17:36:00.503659Z TestFramework (INFO):     same two checks with two copies of the signature in the witness: accepted
+2026-11-30T17:36:00.503790Z TestFramework (INFO): 9. Reorg back across the activation boundary, then forward again
+2026-11-30T17:36:00.517120Z TestFramework (INFO):     below activation: valid P2MR spend dropped from / refused by mempool (mempool-script-verify-flag-failed (Witness version reserved for soft-fork upgrades))
+2026-11-30T17:36:00.518525Z TestFramework (INFO):     below activation: block spending P2MR with garbage witness accepted (old rules)
+2026-11-30T17:36:00.554617Z TestFramework (INFO):     reconsidered: back on the original (more-work) chain, P2MR/PQSIG active again
+2026-11-30T17:36:00.554737Z TestFramework (INFO): All P2MR + PQ checks passed
+2026-11-30T17:36:00.605684Z TestFramework (INFO): Stopping nodes
+2026-11-30T17:36:00.758493Z TestFramework (INFO): Cleaning up /tmp/bitcoin_func_test_f9oyssxh on exit
+2026-11-30T17:36:00.758535Z TestFramework (INFO): Tests successful

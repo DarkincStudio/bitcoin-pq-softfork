@@ -1,0 +1,259 @@
+From 8469c5a9eacf6e60bd13a8ee2c5b59a01af7cc1e Mon Sep 17 00:00:00 2001
+From: pq-softfork prototype <pq@local>
+Date: Mon, 30 Nov 2026 17:36:00 +0000
+Subject: [PATCH 5/5] pq-softfork: R11 - keep Falcon, name it Falcon-512
+ (round-3 Falcon, not FIPS 206); rename OP_CHECKFNSIG* -> OP_CHECKFALCONSIG*
+ (cosmetic, same bytes 0xd6-0xd8)
+
+---
+ src/script/interpreter.cpp               |  6 +++---
+ src/script/interpreter.h                 |  2 +-
+ src/script/pqsig.cpp                     |  2 +-
+ src/script/pqsig.h                       |  2 +-
+ src/script/script.cpp                    |  6 +++---
+ src/script/script.h                      |  6 +++---
+ src/test/p2mr_pq_tests.cpp               | 14 +++++++-------
+ test/functional/feature_p2mr_pq.py       | 10 +++++-----
+ test/functional/test_framework/p2mr.py   |  4 ++--
+ test/functional/test_framework/script.py | 12 ++++++------
+ 10 files changed, 32 insertions(+), 32 deletions(-)
+
+diff --git a/src/script/interpreter.cpp b/src/script/interpreter.cpp
+index bda3648..3a614fb 100644
+--- a/src/script/interpreter.cpp
++++ b/src/script/interpreter.cpp
+@@ -1182,7 +1182,7 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript&
+                 // PROTOTYPE (pq-softfork): post-quantum signature opcodes.
+                 case OP_CHECKMLSIG: case OP_CHECKMLSIGVERIFY: case OP_CHECKMLSIGADD:
+                 case OP_CHECKSLHSIG: case OP_CHECKSLHSIGVERIFY: case OP_CHECKSLHSIGADD:
+-                case OP_CHECKFNSIG: case OP_CHECKFNSIGVERIFY: case OP_CHECKFNSIGADD:
++                case OP_CHECKFALCONSIG: case OP_CHECKFALCONSIGVERIFY: case OP_CHECKFALCONSIGADD:
+                 {
+                     // Outside P2MR+PQSIG these bytes are OP_SUCCESSx (caught before execution in
+                     // tapscript) or plain invalid opcodes (legacy / witness v0): keep that behaviour.
+@@ -1190,8 +1190,8 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript&
+                         return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
+                     }
+                     const PQScheme scheme = *PQSchemeFromOpcode(opcode);
+-                    const bool is_add = opcode == OP_CHECKMLSIGADD || opcode == OP_CHECKSLHSIGADD || opcode == OP_CHECKFNSIGADD;
+-                    const bool is_verify = opcode == OP_CHECKMLSIGVERIFY || opcode == OP_CHECKSLHSIGVERIFY || opcode == OP_CHECKFNSIGVERIFY;
++                    const bool is_add = opcode == OP_CHECKMLSIGADD || opcode == OP_CHECKSLHSIGADD || opcode == OP_CHECKFALCONSIGADD;
++                    const bool is_verify = opcode == OP_CHECKMLSIGVERIFY || opcode == OP_CHECKSLHSIGVERIFY || opcode == OP_CHECKFALCONSIGVERIFY;
+                     if (is_add) {
+                         // (sig num pubkey -- num)
+                         if (stack.size() < 3) return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
+diff --git a/src/script/interpreter.h b/src/script/interpreter.h
+index ba26cfa..857bb0a 100644
+--- a/src/script/interpreter.h
++++ b/src/script/interpreter.h
+@@ -152,7 +152,7 @@ enum class script_verify_flag_name : uint8_t {
+     SCRIPT_VERIFY_P2MR,
+ 
+     // PROTOTYPE (pq-softfork): post-quantum signature opcodes (OP_CHECKMLSIG*,
+-    // OP_CHECKSLHSIG*, OP_CHECKFNSIG*) inside P2MR tapscript leaves.
++    // OP_CHECKSLHSIG*, OP_CHECKFALCONSIG*) inside P2MR tapscript leaves.
+     // Has no effect unless SCRIPT_VERIFY_P2MR is also set.
+     //
+     SCRIPT_VERIFY_P2MR_PQSIG,
+diff --git a/src/script/pqsig.cpp b/src/script/pqsig.cpp
+index de6ba9d..728a982 100644
+--- a/src/script/pqsig.cpp
++++ b/src/script/pqsig.cpp
+@@ -77,7 +77,7 @@ std::optional<PQScheme> PQSchemeFromOpcode(uint8_t opcode)
+         return PQScheme::MLDSA44;
+     case OP_CHECKSLHSIG: case OP_CHECKSLHSIGVERIFY: case OP_CHECKSLHSIGADD:
+         return PQScheme::SLHDSA_SHA2_128S;
+-    case OP_CHECKFNSIG: case OP_CHECKFNSIGVERIFY: case OP_CHECKFNSIGADD:
++    case OP_CHECKFALCONSIG: case OP_CHECKFALCONSIGVERIFY: case OP_CHECKFALCONSIGADD:
+         return PQScheme::FALCON512;
+     default:
+         return std::nullopt;
+diff --git a/src/script/pqsig.h b/src/script/pqsig.h
+index 242648d..8e60ced 100644
+--- a/src/script/pqsig.h
++++ b/src/script/pqsig.h
+@@ -22,7 +22,7 @@
+ enum class PQScheme : uint8_t {
+     MLDSA44 = 0x01,          //!< ML-DSA-44 (FIPS 204), NIST category 2
+     SLHDSA_SHA2_128S = 0x02, //!< SLH-DSA-SHA2-128s (FIPS 205, pure), NIST category 1
+-    FALCON512 = 0x03,        //!< Falcon-512 (padded, fixed-length), NIST category 1 (FN-DSA / FIPS 206 not final)
++    FALCON512 = 0x03,        //!< Falcon-512 (round-3 Falcon, padded fixed-length, liboqs), NIST category 1. Not FIPS 206; to be replaced once FIPS 206 is final.
+ };
+ 
+ struct PQSchemeInfo {
+diff --git a/src/script/script.cpp b/src/script/script.cpp
+index 595cb6a..d749353 100644
+--- a/src/script/script.cpp
++++ b/src/script/script.cpp
+@@ -157,9 +157,9 @@ std::string GetOpName(opcodetype opcode)
+     case OP_CHECKSLHSIG            : return "OP_CHECKSLHSIG";
+     case OP_CHECKSLHSIGVERIFY      : return "OP_CHECKSLHSIGVERIFY";
+     case OP_CHECKSLHSIGADD         : return "OP_CHECKSLHSIGADD";
+-    case OP_CHECKFNSIG             : return "OP_CHECKFNSIG";
+-    case OP_CHECKFNSIGVERIFY       : return "OP_CHECKFNSIGVERIFY";
+-    case OP_CHECKFNSIGADD          : return "OP_CHECKFNSIGADD";
++    case OP_CHECKFALCONSIG             : return "OP_CHECKFALCONSIG";
++    case OP_CHECKFALCONSIGVERIFY       : return "OP_CHECKFALCONSIGVERIFY";
++    case OP_CHECKFALCONSIGADD          : return "OP_CHECKFALCONSIGADD";
+ 
+     case OP_INVALIDOPCODE          : return "OP_INVALIDOPCODE";
+ 
+diff --git a/src/script/script.h b/src/script/script.h
+index 6d8941b..21d30ec 100644
+--- a/src/script/script.h
++++ b/src/script/script.h
+@@ -220,9 +220,9 @@ enum opcodetype
+     OP_CHECKSLHSIG = 0xd3,
+     OP_CHECKSLHSIGVERIFY = 0xd4,
+     OP_CHECKSLHSIGADD = 0xd5,
+-    OP_CHECKFNSIG = 0xd6,
+-    OP_CHECKFNSIGVERIFY = 0xd7,
+-    OP_CHECKFNSIGADD = 0xd8,
++    OP_CHECKFALCONSIG = 0xd6,
++    OP_CHECKFALCONSIGVERIFY = 0xd7,
++    OP_CHECKFALCONSIGADD = 0xd8,
+ 
+     OP_INVALIDOPCODE = 0xff,
+ };
+diff --git a/src/test/p2mr_pq_tests.cpp b/src/test/p2mr_pq_tests.cpp
+index 72b8ce7..501590d 100644
+--- a/src/test/p2mr_pq_tests.cpp
++++ b/src/test/p2mr_pq_tests.cpp
+@@ -92,8 +92,8 @@ uint256 P2MRSighash(const Spend& s, const CScript& leaf, uint8_t hash_type, uint
+     return h;
+ }
+ 
+-const opcodetype CHECKSIG_OP[] = {OP_CHECKMLSIG, OP_CHECKSLHSIG, OP_CHECKFNSIG};
+-const opcodetype CHECKSIGVERIFY_OP[] = {OP_CHECKMLSIGVERIFY, OP_CHECKSLHSIGVERIFY, OP_CHECKFNSIGVERIFY};
++const opcodetype CHECKSIG_OP[] = {OP_CHECKMLSIG, OP_CHECKSLHSIG, OP_CHECKFALCONSIG};
++const opcodetype CHECKSIGVERIFY_OP[] = {OP_CHECKMLSIGVERIFY, OP_CHECKSLHSIGVERIFY, OP_CHECKFALCONSIGVERIFY};
+ const PQScheme SCHEMES_ALL[] = {PQScheme::MLDSA44, PQScheme::SLHDSA_SHA2_128S, PQScheme::FALCON512};
+ const script_verify_flags PQ_FLAGS = SCRIPT_VERIFY_P2SH | SCRIPT_VERIFY_WITNESS | SCRIPT_VERIFY_TAPROOT | SCRIPT_VERIFY_P2MR | SCRIPT_VERIFY_P2MR_PQSIG;
+ 
+@@ -167,7 +167,7 @@ BOOST_AUTO_TEST_CASE(scheme_sizes_match_liboqs)
+         OQS_SIG_free(s);
+     }
+     BOOST_CHECK(PQSchemeFromOpcode(OP_CHECKSIG) == std::nullopt);
+-    BOOST_CHECK(*PQSchemeFromOpcode(OP_CHECKFNSIGADD) == PQScheme::FALCON512);
++    BOOST_CHECK(*PQSchemeFromOpcode(OP_CHECKFALCONSIGADD) == PQScheme::FALCON512);
+ }
+ 
+ BOOST_AUTO_TEST_CASE(native_sign_verify_each_scheme)
+@@ -399,22 +399,22 @@ BOOST_AUTO_TEST_CASE(element_size_limit_scoping)
+     }
+     // PQ leaf: 8000 ok, 8001 fails (witness element and script push).
+     for (size_t n : {size_t{8000}, size_t{8001}}) {
+-        P2MRSpend sp(CScript() << OP_DROP << key.pk << OP_CHECKFNSIG);
++        P2MRSpend sp(CScript() << OP_DROP << key.pk << OP_CHECKFALCONSIG);
+         sp.SetStack({key.Sign(sp.Sighash(PQScheme::FALCON512)), Bytes(n, 1)});
+         BOOST_CHECK_EQUAL(sp.Run(), n <= MAX_PQ_SCRIPT_ELEMENT_SIZE ? SCRIPT_ERR_OK : SCRIPT_ERR_PUSH_SIZE);
+-        P2MRSpend sp2(CScript() << Bytes(n, 1) << OP_DROP << key.pk << OP_CHECKFNSIG);
++        P2MRSpend sp2(CScript() << Bytes(n, 1) << OP_DROP << key.pk << OP_CHECKFALCONSIG);
+         sp2.SetStack({key.Sign(sp2.Sighash(PQScheme::FALCON512))});
+         BOOST_CHECK_EQUAL(sp2.Run(), n <= MAX_PQ_SCRIPT_ELEMENT_SIZE ? SCRIPT_ERR_OK : SCRIPT_ERR_PUSH_SIZE);
+     }
+     // Same PQ leaf without PQSIG active: 0xd6 is OP_SUCCESS (policy: discouraged), no size checks reached.
+     {
+-        P2MRSpend sp(CScript() << OP_DROP << key.pk << OP_CHECKFNSIG);
++        P2MRSpend sp(CScript() << OP_DROP << key.pk << OP_CHECKFALCONSIG);
+         sp.SetStack({Bytes(10, 1), Bytes(9000, 1)});
+         BOOST_CHECK_EQUAL(sp.Run(PQ_FLAGS & ~SCRIPT_VERIFY_P2MR_PQSIG), SCRIPT_ERR_OK);
+         BOOST_CHECK_EQUAL(sp.Run((PQ_FLAGS & ~SCRIPT_VERIFY_P2MR_PQSIG) | SCRIPT_VERIFY_DISCOURAGE_OP_SUCCESS), SCRIPT_ERR_DISCOURAGE_OP_SUCCESS);
+     }
+     // PQ opcodes are not PQ opcodes in Taproot (witness v1) leaves: still OP_SUCCESS there.
+-    BOOST_CHECK(IsOpSuccess(OP_CHECKMLSIG) && IsOpSuccess(OP_CHECKFNSIGADD));
++    BOOST_CHECK(IsOpSuccess(OP_CHECKMLSIG) && IsOpSuccess(OP_CHECKFALCONSIGADD));
+ }
+ 
+ // R5: sighash domain separation and hashtype handling.
+diff --git a/test/functional/feature_p2mr_pq.py b/test/functional/feature_p2mr_pq.py
+index aa7acd2..9a880f7 100755
+--- a/test/functional/feature_p2mr_pq.py
++++ b/test/functional/feature_p2mr_pq.py
+@@ -24,7 +24,7 @@ from test_framework.p2mr import SCHEMES, p2mr_construct, p2mr_sighash, pq_keygen
+ from test_framework.script import (
+     CScript,
+     OP_2,
+-    OP_CHECKFNSIGADD,
++    OP_CHECKFALCONSIGADD,
+     OP_CHECKMLSIG,
+     OP_CHECKSLHSIG,
+     OP_CHECKSLHSIGADD,
+@@ -196,18 +196,18 @@ class P2MRPQTest(BitcoinTestFramework):
+ 
+         # ------------------------------------------------------------------
+         self.log.info("5. Hybrid 2-of-3 leaf: ML-DSA + SLH-DSA + Falcon using CHECK*SIGADD")
+-        ml, slh, fn = keys["ML-DSA-44"], keys["SLH-DSA-SHA2-128s"], keys["Falcon-512"]
+-        hybrid = CScript([ml.pubkey, OP_CHECKMLSIG, slh.pubkey, OP_CHECKSLHSIGADD, fn.pubkey, OP_CHECKFNSIGADD, OP_2, OP_NUMEQUAL])
++        ml, slh, falcon = keys["ML-DSA-44"], keys["SLH-DSA-SHA2-128s"], keys["Falcon-512"]
++        hybrid = CScript([ml.pubkey, OP_CHECKMLSIG, slh.pubkey, OP_CHECKSLHSIGADD, falcon.pubkey, OP_CHECKFALCONSIGADD, OP_2, OP_NUMEQUAL])
+         info = p2mr_construct([("hybrid", hybrid), ("unused", CScript([OP_RETURN]))])
+         op, utxo = self.fund(info.scriptPubKey)
+         tx = self.spend_tx(op, utxo)
+         cb = info.control_block("hybrid")
+         s_ml = self.sign(tx, utxo, info, "hybrid", ml)
+-        s_fn = self.sign(tx, utxo, info, "hybrid", fn)
++        s_falcon = self.sign(tx, utxo, info, "hybrid", falcon)
+         # stack is consumed top-down: Falcon sig deepest, then SLH, then ML on top
+         self.set_witness(tx, [b"", b"", s_ml, hybrid, cb])
+         self.expect_reject(tx, "false/empty top stack", "hybrid with only 1 of 3 sigs")
+-        self.set_witness(tx, [s_fn, b"", s_ml, hybrid, cb])
++        self.set_witness(tx, [s_falcon, b"", s_ml, hybrid, cb])
+         assert node.testmempoolaccept([tx.serialize().hex()])[0]["allowed"]
+         node.sendrawtransaction(tx.serialize().hex())
+         self.generate(node, 1)
+diff --git a/test/functional/test_framework/p2mr.py b/test/functional/test_framework/p2mr.py
+index a7c98a7..1b9a72b 100644
+--- a/test/functional/test_framework/p2mr.py
++++ b/test/functional/test_framework/p2mr.py
+@@ -18,7 +18,7 @@ from .script import (
+     CScript,
+     LEAF_VERSION_TAPSCRIPT,
+     OP_2,
+-    OP_CHECKFNSIG,
++    OP_CHECKFALCONSIG,
+     OP_CHECKMLSIG,
+     OP_CHECKSLHSIG,
+     TaprootSignatureHash,
+@@ -29,7 +29,7 @@ from .script import (
+ SCHEMES = {
+     "ML-DSA-44":         dict(id=1, oqs=b"ML-DSA-44",              pk=1312, sig=2420, op=OP_CHECKMLSIG),
+     "SLH-DSA-SHA2-128s": dict(id=2, oqs=b"SLH_DSA_PURE_SHA2_128S", pk=32,   sig=7856, op=OP_CHECKSLHSIG),
+-    "Falcon-512":        dict(id=3, oqs=b"Falcon-padded-512",      pk=897,  sig=666,  op=OP_CHECKFNSIG),
++    "Falcon-512":        dict(id=3, oqs=b"Falcon-padded-512",      pk=897,  sig=666,  op=OP_CHECKFALCONSIG),
+ }
+ 
+ 
+diff --git a/test/functional/test_framework/script.py b/test/functional/test_framework/script.py
+index 5905464..d6dfc06 100644
+--- a/test/functional/test_framework/script.py
++++ b/test/functional/test_framework/script.py
+@@ -264,9 +264,9 @@ OP_CHECKMLSIGADD = CScriptOp(0xd2)
+ OP_CHECKSLHSIG = CScriptOp(0xd3)
+ OP_CHECKSLHSIGVERIFY = CScriptOp(0xd4)
+ OP_CHECKSLHSIGADD = CScriptOp(0xd5)
+-OP_CHECKFNSIG = CScriptOp(0xd6)
+-OP_CHECKFNSIGVERIFY = CScriptOp(0xd7)
+-OP_CHECKFNSIGADD = CScriptOp(0xd8)
++OP_CHECKFALCONSIG = CScriptOp(0xd6)
++OP_CHECKFALCONSIGVERIFY = CScriptOp(0xd7)
++OP_CHECKFALCONSIGADD = CScriptOp(0xd8)
+ 
+ OP_INVALIDOPCODE = CScriptOp(0xff)
+ 
+@@ -389,9 +389,9 @@ OPCODE_NAMES.update({
+     OP_CHECKSLHSIG: 'OP_CHECKSLHSIG',
+     OP_CHECKSLHSIGVERIFY: 'OP_CHECKSLHSIGVERIFY',
+     OP_CHECKSLHSIGADD: 'OP_CHECKSLHSIGADD',
+-    OP_CHECKFNSIG: 'OP_CHECKFNSIG',
+-    OP_CHECKFNSIGVERIFY: 'OP_CHECKFNSIGVERIFY',
+-    OP_CHECKFNSIGADD: 'OP_CHECKFNSIGADD',
++    OP_CHECKFALCONSIG: 'OP_CHECKFALCONSIG',
++    OP_CHECKFALCONSIGVERIFY: 'OP_CHECKFALCONSIGVERIFY',
++    OP_CHECKFALCONSIGADD: 'OP_CHECKFALCONSIGADD',
+     OP_INVALIDOPCODE: 'OP_INVALIDOPCODE',
+ })
+ 
+-- 
+2.47.3
+

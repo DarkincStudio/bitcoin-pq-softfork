@@ -1,0 +1,10 @@
+pqsig_verify: succeeded against 20000 files in 3s.
+
+real	0m3.370s
+user	0m3.247s
+sys	0m0.121s
+p2mr_script: succeeded against 20000 files in 0s.
+
+real	0m0.355s
+user	0m0.195s
+sys	0m0.160s

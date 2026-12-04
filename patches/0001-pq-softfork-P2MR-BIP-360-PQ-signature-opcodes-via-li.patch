@@ -1,0 +1,950 @@
+From b8b0795c2a46388998fcb26a3df41d817e88fcf0 Mon Sep 17 00:00:00 2001
+From: pq-softfork prototype <pq@local>
+Date: Thu, 26 Nov 2026 14:39:39 +0000
+Subject: [PATCH 1/5] pq-softfork: P2MR (BIP-360) + PQ signature opcodes via
+ liboqs (prototype)
+
+---
+ src/CMakeLists.txt          |  14 +++
+ src/consensus/params.h      |   2 +
+ src/deploymentinfo.cpp      |   8 ++
+ src/kernel/CMakeLists.txt   |   2 +
+ src/kernel/chainparams.cpp  |  80 +++++++++++++++
+ src/policy/policy.cpp       |   7 ++
+ src/rpc/blockchain.cpp      |   2 +
+ src/script/interpreter.cpp  | 195 +++++++++++++++++++++++++++++++++++-
+ src/script/interpreter.h    |  37 ++++++-
+ src/script/pqsig.cpp        |  72 +++++++++++++
+ src/script/pqsig.h          |  51 ++++++++++
+ src/script/script.cpp       |  11 ++
+ src/script/script.h         |  14 +++
+ src/script/script_error.cpp |  12 +++
+ src/script/script_error.h   |   8 ++
+ src/test/script_tests.cpp   |   6 ++
+ src/validation.cpp          |  18 +++-
+ 17 files changed, 533 insertions(+), 6 deletions(-)
+ create mode 100644 src/script/pqsig.cpp
+ create mode 100644 src/script/pqsig.h
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 15b60ef..3b40c61 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -66,6 +66,17 @@ else()
+   add_library(bitcoin_ipc STATIC EXCLUDE_FROM_ALL ipc/stub.cpp)
+ endif()
+ 
++# PROTOTYPE (pq-softfork): liboqs (Open Quantum Safe, pinned 0.16.0) provides all
++# post-quantum signature primitives. Built separately; see scripts/build.sh in the bitcoin-pq-softfork tree.
++set(LIBOQS_ROOT "${PROJECT_SOURCE_DIR}/../oqs-install-static" CACHE PATH "liboqs install prefix (static)")
++if(NOT TARGET pq_liboqs)
++  add_library(pq_liboqs STATIC IMPORTED GLOBAL)
++  set_target_properties(pq_liboqs PROPERTIES
++    IMPORTED_LOCATION "${LIBOQS_ROOT}/lib/liboqs.a"
++    INTERFACE_INCLUDE_DIRECTORIES "${LIBOQS_ROOT}/include"
++  )
++endif()
++
+ add_library(bitcoin_consensus STATIC EXCLUDE_FROM_ALL
+   arith_uint256.cpp
+   consensus/merkle.cpp
+@@ -75,6 +86,7 @@ add_library(bitcoin_consensus STATIC EXCLUDE_FROM_ALL
+   primitives/transaction.cpp
+   pubkey.cpp
+   script/interpreter.cpp
++  script/pqsig.cpp
+   script/script.cpp
+   script/script_error.cpp
+   uint256.cpp
+@@ -84,6 +96,8 @@ target_link_libraries(bitcoin_consensus
+     core_interface
+     bitcoin_crypto
+     secp256k1
++  PUBLIC
++    pq_liboqs
+ )
+ 
+ if(WITH_ZMQ)
+diff --git a/src/consensus/params.h b/src/consensus/params.h
+index 99096e0..c266893 100644
+--- a/src/consensus/params.h
++++ b/src/consensus/params.h
+@@ -37,6 +37,8 @@ constexpr bool ValidDeployment(BuriedDeployment dep) { return dep <= DEPLOYMENT_
+ 
+ enum DeploymentPos : uint16_t {
+     DEPLOYMENT_TESTDUMMY,
++    DEPLOYMENT_P2MR,  // PROTOTYPE (pq-softfork): BIP-360 Pay-to-Merkle-Root
++    DEPLOYMENT_PQSIG, // PROTOTYPE (pq-softfork): post-quantum signature opcodes in P2MR leaves
+     // NOTE: Also add new deployments to VersionBitsDeploymentInfo in deploymentinfo.cpp
+     // Removing an entry may require bumping MinBIP9WarningHeight.
+     MAX_VERSION_BITS_DEPLOYMENTS
+diff --git a/src/deploymentinfo.cpp b/src/deploymentinfo.cpp
+index 551982b..1dd94d6 100644
+--- a/src/deploymentinfo.cpp
++++ b/src/deploymentinfo.cpp
+@@ -13,6 +13,14 @@ const std::array<VBDeploymentInfo,Consensus::MAX_VERSION_BITS_DEPLOYMENTS> Versi
+         .name = "testdummy",
+         .gbt_optional_rule = true,
+     },
++    VBDeploymentInfo{
++        .name = "p2mr",
++        .gbt_optional_rule = false,
++    },
++    VBDeploymentInfo{
++        .name = "pqsig",
++        .gbt_optional_rule = false,
++    },
+ };
+ 
+ std::string DeploymentName(Consensus::BuriedDeployment dep)
+diff --git a/src/kernel/CMakeLists.txt b/src/kernel/CMakeLists.txt
+index d2a467f..44c4983 100644
+--- a/src/kernel/CMakeLists.txt
++++ b/src/kernel/CMakeLists.txt
+@@ -48,6 +48,7 @@ add_library(bitcoinkernel
+   ../random.cpp
+   ../randomenv.cpp
+   ../script/interpreter.cpp
++  ../script/pqsig.cpp
+   ../script/script.cpp
+   ../script/script_error.cpp
+   ../script/sigcache.cpp
+@@ -104,6 +105,7 @@ target_link_libraries(bitcoinkernel
+     kernel_warn_interface
+     secp256k1_objs
+     $<$<PLATFORM_ID:Windows>:bcrypt>
++    pq_liboqs
+     $<TARGET_NAME_IF_EXISTS:USDT::headers>
+     Boost::headers
+ )
+diff --git a/src/kernel/chainparams.cpp b/src/kernel/chainparams.cpp
+index a071833..7c4bbe8 100644
+--- a/src/kernel/chainparams.cpp
++++ b/src/kernel/chainparams.cpp
+@@ -136,6 +136,22 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1815; // 90%
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+ 
++        // PROTOTYPE (pq-softfork): P2MR, BIP-360. Never active on this network.
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 4;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].min_activation_height = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].threshold = 1815; // 90%
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].period = 2016;
++
++        // PROTOTYPE (pq-softfork): PQ signature opcodes. Never active on this network.
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 5;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].min_activation_height = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].threshold = 1815; // 90%
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].period = 2016;
++
+         ApplyDeploymentOptions(opts.dep_opts);
+ 
+         consensus.nMinimumChainWork = uint256{"000000000000000000000000000000000000000145ec036acc5ba740052af1a0"};
+@@ -266,6 +282,22 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1512; // 75%
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+ 
++        // PROTOTYPE (pq-softfork): P2MR, BIP-360. Never active on this network.
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 4;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].min_activation_height = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].threshold = 1815; // 90%
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].period = 2016;
++
++        // PROTOTYPE (pq-softfork): PQ signature opcodes. Never active on this network.
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 5;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].min_activation_height = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].threshold = 1815; // 90%
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].period = 2016;
++
+         ApplyDeploymentOptions(opts.dep_opts);
+ 
+         consensus.nMinimumChainWork = uint256{"0000000000000000000000000000000000000000000017f49f702147f10c0eb6"};
+@@ -373,6 +405,22 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1512; // 75%
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+ 
++        // PROTOTYPE (pq-softfork): P2MR, BIP-360. Never active on this network.
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 4;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].min_activation_height = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].threshold = 1815; // 90%
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].period = 2016;
++
++        // PROTOTYPE (pq-softfork): PQ signature opcodes. Never active on this network.
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 5;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].min_activation_height = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].threshold = 1815; // 90%
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].period = 2016;
++
+         ApplyDeploymentOptions(opts.dep_opts);
+ 
+         consensus.nMinimumChainWork = uint256{"000000000000000000000000000000000000000000000e346a558455ade8eca9"};
+@@ -524,6 +572,22 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 1815; // 90%
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+ 
++        // PROTOTYPE (pq-softfork): P2MR, BIP-360. Never active on this network.
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 4;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].min_activation_height = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].threshold = 1815; // 90%
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].period = 2016;
++
++        // PROTOTYPE (pq-softfork): PQ signature opcodes. Never active on this network.
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 5;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].min_activation_height = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].threshold = 1815; // 90%
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].period = 2016;
++
+         ApplyDeploymentOptions(options.dep_opts);
+ 
+         // message start is defined as the first 4 bytes of the sha256d of the block script
+@@ -614,6 +678,22 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 108; // 75%
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 144; // Faster than normal for regtest (144 instead of 2016)
+ 
++        // PROTOTYPE (pq-softfork): P2MR, BIP-360. Signalling-activatable on regtest.
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 4;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nStartTime = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].min_activation_height = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].threshold = 108; // 75%
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].period = 144;
++
++        // PROTOTYPE (pq-softfork): PQ signature opcodes. Signalling-activatable on regtest.
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 5;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nStartTime = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].min_activation_height = 0;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].threshold = 108; // 75%
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].period = 144;
++
+         consensus.nMinimumChainWork = uint256{};
+         consensus.defaultAssumeValid = uint256{};
+ 
+diff --git a/src/policy/policy.cpp b/src/policy/policy.cpp
+index 83ceb63..d6b6dc2 100644
+--- a/src/policy/policy.cpp
++++ b/src/policy/policy.cpp
+@@ -318,6 +318,13 @@ bool IsWitnessStandard(const CTransaction& tx, const CCoinsViewCache& mapInputs)
+             }
+         }
+ 
++        // PROTOTYPE (pq-softfork): P2MR (BIP-360) spends - annexes are nonstandard, as for Taproot.
++        // (No MAX_STANDARD_TAPSCRIPT_STACK_ITEM_SIZE limit: PQ signatures are large.)
++        if (witnessversion == 2 && witnessprogram.size() == WITNESS_V2_P2MR_SIZE && !p2sh) {
++            const auto& stack = tx.vin[i].scriptWitness.stack;
++            if (stack.size() >= 2 && !stack.back().empty() && stack.back()[0] == ANNEX_TAG) return false;
++        }
++
+         // Check policy limits for Taproot spends:
+         // - MAX_STANDARD_TAPSCRIPT_STACK_ITEM_SIZE limit for stack item size
+         // - No annexes
+diff --git a/src/rpc/blockchain.cpp b/src/rpc/blockchain.cpp
+index f7da891..0a30e14 100644
+--- a/src/rpc/blockchain.cpp
++++ b/src/rpc/blockchain.cpp
+@@ -1538,6 +1538,8 @@ UniValue DeploymentInfo(const CBlockIndex* blockindex, const ChainstateManager&
+     SoftForkDescPushBack(blockindex, softforks, chainman, Consensus::DEPLOYMENT_CSV);
+     SoftForkDescPushBack(blockindex, softforks, chainman, Consensus::DEPLOYMENT_SEGWIT);
+     SoftForkDescPushBack(blockindex, softforks, chainman, Consensus::DEPLOYMENT_TESTDUMMY);
++    SoftForkDescPushBack(blockindex, softforks, chainman, Consensus::DEPLOYMENT_P2MR);  // PROTOTYPE (pq-softfork)
++    SoftForkDescPushBack(blockindex, softforks, chainman, Consensus::DEPLOYMENT_PQSIG); // PROTOTYPE (pq-softfork)
+     return softforks;
+ }
+ } // anon namespace
+diff --git a/src/script/interpreter.cpp b/src/script/interpreter.cpp
+index 98b16ec..0ac8205 100644
+--- a/src/script/interpreter.cpp
++++ b/src/script/interpreter.cpp
+@@ -394,6 +394,33 @@ static bool EvalChecksigTapscript(const valtype& sig, const valtype& pubkey, Scr
+     return true;
+ }
+ 
++/** PROTOTYPE (pq-softfork): helper for OP_CHECK{ML,SLH,FN}SIG{,VERIFY,ADD} in P2MR leaves.
++ *  Mirrors the BIP342 OP_CHECKSIG sequence:
++ *    - non-empty signature: charge the scheme's validation weight first;
++ *    - public key must have the exact size for the scheme (no upgradable key types);
++ *    - empty signature: push false (success=false), no verification;
++ *    - non-empty invalid signature: script fails. */
++static bool EvalChecksigPQ(const valtype& sig, const valtype& pubkey, PQScheme scheme, ScriptExecutionData& execdata, script_verify_flags flags, const BaseSignatureChecker& checker, SigVersion sigversion, ScriptError* serror, bool& success)
++{
++    assert(sigversion == SigVersion::TAPSCRIPT && execdata.m_p2mr && execdata.m_pq_enabled);
++    const PQSchemeInfo& info = GetPQSchemeInfo(scheme);
++    success = !sig.empty();
++    if (success) {
++        assert(execdata.m_validation_weight_left_init);
++        execdata.m_validation_weight_left -= info.validation_weight;
++        if (execdata.m_validation_weight_left < 0) {
++            return set_error(serror, SCRIPT_ERR_TAPSCRIPT_VALIDATION_WEIGHT);
++        }
++    }
++    if (pubkey.size() != info.pubkey_size) {
++        return set_error(serror, SCRIPT_ERR_PQ_PUBKEY_SIZE);
++    }
++    if (success && !checker.CheckPQSignature(sig, pubkey, scheme, sigversion, execdata, serror)) {
++        return false; // serror is set
++    }
++    return true;
++}
++
+ /** Helper for OP_CHECKSIG, OP_CHECKSIGVERIFY, and (in Tapscript) OP_CHECKSIGADD.
+  *
+  * A return value of false means the script fails entirely. When true is returned, the
+@@ -441,6 +468,8 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript&
+     int nOpCount = 0;
+     bool fRequireMinimal = (flags & SCRIPT_VERIFY_MINIMALDATA) != 0;
+     uint32_t opcode_pos = 0;
++    // PROTOTYPE (pq-softfork): P2MR leaves using PQ opcodes get a larger element size limit.
++    const size_t max_element_size = (sigversion == SigVersion::TAPSCRIPT && execdata.m_pq_enabled) ? MAX_PQ_SCRIPT_ELEMENT_SIZE : MAX_SCRIPT_ELEMENT_SIZE;
+     execdata.m_codeseparator_pos = 0xFFFFFFFFUL;
+     execdata.m_codeseparator_pos_init = true;
+ 
+@@ -454,7 +483,7 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript&
+             //
+             if (!script.GetOp(pc, opcode, vchPushValue))
+                 return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
+-            if (vchPushValue.size() > MAX_SCRIPT_ELEMENT_SIZE)
++            if (vchPushValue.size() > max_element_size)
+                 return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+ 
+             if (sigversion == SigVersion::BASE || sigversion == SigVersion::WITNESS_V0) {
+@@ -1112,6 +1141,52 @@ bool EvalScript(std::vector<std::vector<unsigned char> >& stack, const CScript&
+                 }
+                 break;
+ 
++                // PROTOTYPE (pq-softfork): post-quantum signature opcodes.
++                case OP_CHECKMLSIG: case OP_CHECKMLSIGVERIFY: case OP_CHECKMLSIGADD:
++                case OP_CHECKSLHSIG: case OP_CHECKSLHSIGVERIFY: case OP_CHECKSLHSIGADD:
++                case OP_CHECKFNSIG: case OP_CHECKFNSIGVERIFY: case OP_CHECKFNSIGADD:
++                {
++                    // Outside P2MR+PQSIG these bytes are OP_SUCCESSx (caught before execution in
++                    // tapscript) or plain invalid opcodes (legacy / witness v0): keep that behaviour.
++                    if (sigversion != SigVersion::TAPSCRIPT || !execdata.m_p2mr || !execdata.m_pq_enabled) {
++                        return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
++                    }
++                    const PQScheme scheme = *PQSchemeFromOpcode(opcode);
++                    const bool is_add = opcode == OP_CHECKMLSIGADD || opcode == OP_CHECKSLHSIGADD || opcode == OP_CHECKFNSIGADD;
++                    const bool is_verify = opcode == OP_CHECKMLSIGVERIFY || opcode == OP_CHECKSLHSIGVERIFY || opcode == OP_CHECKFNSIGVERIFY;
++                    if (is_add) {
++                        // (sig num pubkey -- num)
++                        if (stack.size() < 3) return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
++                        const valtype& sig = stacktop(-3);
++                        const CScriptNum num(stacktop(-2), fRequireMinimal);
++                        const valtype& pubkey = stacktop(-1);
++                        bool success = true;
++                        if (!EvalChecksigPQ(sig, pubkey, scheme, execdata, flags, checker, sigversion, serror, success)) return false;
++                        popstack(stack);
++                        popstack(stack);
++                        popstack(stack);
++                        stack.push_back((num + (success ? 1 : 0)).getvch());
++                    } else {
++                        // (sig pubkey -- bool)
++                        if (stack.size() < 2) return set_error(serror, SCRIPT_ERR_INVALID_STACK_OPERATION);
++                        const valtype& sig = stacktop(-2);
++                        const valtype& pubkey = stacktop(-1);
++                        bool success = true;
++                        if (!EvalChecksigPQ(sig, pubkey, scheme, execdata, flags, checker, sigversion, serror, success)) return false;
++                        popstack(stack);
++                        popstack(stack);
++                        stack.push_back(success ? vchTrue : vchFalse);
++                        if (is_verify) {
++                            if (success) {
++                                popstack(stack);
++                            } else {
++                                return set_error(serror, SCRIPT_ERR_CHECKSIGVERIFY);
++                            }
++                        }
++                    }
++                }
++                break;
++
+                 case OP_CHECKMULTISIG:
+                 case OP_CHECKMULTISIGVERIFY:
+                 {
+@@ -1432,6 +1507,10 @@ void PrecomputedTransactionData::Init(const T& txTo, std::vector<CTxOut>&& spent
+                 // will fail anyway. Note that this branch may trigger for scriptPubKeys that aren't actually segwit
+                 // but in that case validation will fail as SCRIPT_ERR_WITNESS_UNEXPECTED anyway.
+                 uses_bip341_taproot = true;
++            } else if (m_spent_outputs_ready && m_spent_outputs[inpos].scriptPubKey.size() == 2 + WITNESS_V2_P2MR_SIZE &&
++                m_spent_outputs[inpos].scriptPubKey[0] == OP_2) {
++                // PROTOTYPE (pq-softfork): P2MR (BIP-360) spends use the BIP341/342 signature message.
++                uses_bip341_taproot = true;
+             } else {
+                 // Treat every spend that's not known to native witness v1 as a Witness v0 spend. This branch may
+                 // also be taken for unknown witness versions, but it is harmless, and being precise would require
+@@ -1490,7 +1569,7 @@ static bool HandleMissingData(MissingDataBehavior mdb)
+ }
+ 
+ template<typename T>
+-bool SignatureHashSchnorr(uint256& hash_out, ScriptExecutionData& execdata, const T& tx_to, uint32_t in_pos, uint8_t hash_type, SigVersion sigversion, const PrecomputedTransactionData& cache, MissingDataBehavior mdb)
++bool SignatureHashSchnorr(uint256& hash_out, ScriptExecutionData& execdata, const T& tx_to, uint32_t in_pos, uint8_t hash_type, SigVersion sigversion, const PrecomputedTransactionData& cache, MissingDataBehavior mdb, uint8_t key_version_in)
+ {
+     uint8_t ext_flag, key_version;
+     switch (sigversion) {
+@@ -1504,7 +1583,9 @@ bool SignatureHashSchnorr(uint256& hash_out, ScriptExecutionData& execdata, cons
+         // 32-byte public keys in the tapscript signature opcode execution.
+         // An upgradable public key version (with a size not 32-byte) may
+         // request a different key_version with a new sigversion.
+-        key_version = 0;
++        // PROTOTYPE (pq-softfork): PQ signature opcodes pass key_version = PQScheme id
++        // (1 = ML-DSA-44, 2 = SLH-DSA-SHA2-128s, 3 = Falcon-512) for domain separation.
++        key_version = key_version_in;
+         break;
+     default:
+         assert(false);
+@@ -1723,6 +1804,31 @@ bool GenericTransactionSignatureChecker<T>::CheckECDSASignature(const std::vecto
+     return true;
+ }
+ 
++template <class T>
++bool GenericTransactionSignatureChecker<T>::CheckPQSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, PQScheme scheme, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror) const
++{
++    // PROTOTYPE (pq-softfork). Signature encoding: raw PQ signature of the exact
++    // scheme length (implies SIGHASH_DEFAULT), or that plus one explicit sighash
++    // byte (SIGHASH_DEFAULT may not be explicit), exactly like BIP341 Schnorr.
++    assert(sigversion == SigVersion::TAPSCRIPT);
++    const PQSchemeInfo& info = GetPQSchemeInfo(scheme);
++    uint8_t hashtype = SIGHASH_DEFAULT;
++    if (sig.size() == info.sig_size + 1) {
++        hashtype = sig.back();
++        if (hashtype == SIGHASH_DEFAULT) return set_error(serror, SCRIPT_ERR_SCHNORR_SIG_HASHTYPE);
++        sig = sig.first(info.sig_size);
++    } else if (sig.size() != info.sig_size) {
++        return set_error(serror, SCRIPT_ERR_PQ_SIG_SIZE);
++    }
++    uint256 sighash;
++    if (!this->txdata) return HandleMissingData(m_mdb);
++    if (!SignatureHashSchnorr(sighash, execdata, *txTo, nIn, hashtype, sigversion, *this->txdata, m_mdb, static_cast<uint8_t>(scheme))) {
++        return set_error(serror, SCRIPT_ERR_SCHNORR_SIG_HASHTYPE);
++    }
++    if (!PQVerify(scheme, sighash, sig, pubkey)) return set_error(serror, SCRIPT_ERR_PQ_SIG);
++    return true;
++}
++
+ template <class T>
+ bool GenericTransactionSignatureChecker<T>::CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey_in, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror) const
+ {
+@@ -1839,6 +1945,8 @@ bool GenericTransactionSignatureChecker<T>::CheckSequence(const CScriptNum& nSeq
+ template class GenericTransactionSignatureChecker<CTransaction>;
+ template class GenericTransactionSignatureChecker<CMutableTransaction>;
+ 
++// (CheckPQSignature is defined above the explicit instantiations.)
++
+ static bool ExecuteWitnessScript(const std::span<const valtype>& stack_span, const CScript& exec_script, script_verify_flags flags, SigVersion sigversion, const BaseSignatureChecker& checker, ScriptExecutionData& execdata, ScriptError* serror)
+ {
+     std::vector<valtype> stack{stack_span.begin(), stack_span.end()};
+@@ -1853,6 +1961,12 @@ static bool ExecuteWitnessScript(const std::span<const valtype>& stack_span, con
+                 return set_error(serror, SCRIPT_ERR_BAD_OPCODE);
+             }
+             // New opcodes will be listed here. May use a different sigversion to modify existing opcodes.
++            // PROTOTYPE (pq-softfork): inside P2MR leaves with SCRIPT_VERIFY_P2MR_PQSIG, opcodes
++            // 0xd0-0xd8 are PQ signature checks instead of OP_SUCCESSx.
++            if (execdata.m_p2mr && (flags & SCRIPT_VERIFY_P2MR_PQSIG) && PQSchemeFromOpcode(opcode).has_value()) {
++                execdata.m_pq_enabled = true;
++                continue;
++            }
+             if (IsOpSuccess(opcode)) {
+                 if (flags & SCRIPT_VERIFY_DISCOURAGE_OP_SUCCESS) {
+                     return set_error(serror, SCRIPT_ERR_DISCOURAGE_OP_SUCCESS);
+@@ -1866,8 +1980,10 @@ static bool ExecuteWitnessScript(const std::span<const valtype>& stack_span, con
+     }
+ 
+     // Disallow stack item size > MAX_SCRIPT_ELEMENT_SIZE in witness stack
++    // (PROTOTYPE (pq-softfork): MAX_PQ_SCRIPT_ELEMENT_SIZE in P2MR leaves using PQ opcodes)
++    const size_t max_element_size = (sigversion == SigVersion::TAPSCRIPT && execdata.m_pq_enabled) ? MAX_PQ_SCRIPT_ELEMENT_SIZE : MAX_SCRIPT_ELEMENT_SIZE;
+     for (const valtype& elem : stack) {
+-        if (elem.size() > MAX_SCRIPT_ELEMENT_SIZE) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
++        if (elem.size() > max_element_size) return set_error(serror, SCRIPT_ERR_PUSH_SIZE);
+     }
+ 
+     // Run the script interpreter.
+@@ -1910,6 +2026,19 @@ uint256 ComputeTaprootMerkleRoot(std::span<const unsigned char> control, const u
+     return k;
+ }
+ 
++/** PROTOTYPE (pq-softfork): BIP-360 P2MR Merkle root from control block (1 + 32*m bytes) and tapleaf hash. */
++static uint256 ComputeP2MRMerkleRoot(std::span<const unsigned char> control, const uint256& tapleaf_hash)
++{
++    assert(control.size() >= P2MR_CONTROL_BASE_SIZE && control.size() <= P2MR_CONTROL_MAX_SIZE);
++    assert((control.size() - P2MR_CONTROL_BASE_SIZE) % TAPROOT_CONTROL_NODE_SIZE == 0);
++    const size_t path_len = (control.size() - P2MR_CONTROL_BASE_SIZE) / TAPROOT_CONTROL_NODE_SIZE;
++    uint256 k = tapleaf_hash;
++    for (size_t i = 0; i < path_len; ++i) {
++        k = ComputeTapbranchHash(k, control.subspan(P2MR_CONTROL_BASE_SIZE + TAPROOT_CONTROL_NODE_SIZE * i, TAPROOT_CONTROL_NODE_SIZE));
++    }
++    return k;
++}
++
+ static bool VerifyTaprootCommitment(const std::vector<unsigned char>& control, const std::vector<unsigned char>& program, const uint256& tapleaf_hash)
+ {
+     assert(control.size() >= TAPROOT_CONTROL_BASE_SIZE);
+@@ -1997,6 +2126,62 @@ static bool VerifyWitnessProgram(const CScriptWitness& witness, int witversion,
+             }
+             return set_success(serror);
+         }
++    } else if (witversion == 2 && program.size() == WITNESS_V2_P2MR_SIZE && !is_p2sh) {
++        // PROTOTYPE (pq-softfork): BIP-360 Pay-to-Merkle-Root (v0.12.1 script validation rules).
++        if (!(flags & SCRIPT_VERIFY_P2MR)) {
++            // Not active: behaves exactly like any other unknown witness program.
++            if (flags & SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM) {
++                return set_error(serror, SCRIPT_ERR_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM);
++            }
++            return set_success(serror);
++        }
++        // Fail if the witness stack does not have two or more elements.
++        if (stack.size() < 2) return set_error(serror, SCRIPT_ERR_P2MR_STACK_SIZE);
++        if (stack.size() == 2 && !stack.back().empty() && stack.back()[0] == ANNEX_TAG) {
++            // Exactly two elements and the last is an annex: fail.
++            return set_error(serror, SCRIPT_ERR_P2MR_STACK_SIZE);
++        }
++        if (stack.size() >= 3 && !stack.back().empty() && stack.back()[0] == ANNEX_TAG) {
++            const valtype& annex = SpanPopBack(stack);
++            execdata.m_annex_hash = (HashWriter{} << annex).GetSHA256();
++            execdata.m_annex_present = true;
++        } else {
++            execdata.m_annex_present = false;
++        }
++        execdata.m_annex_init = true;
++        if (stack.size() < 2) return set_error(serror, SCRIPT_ERR_P2MR_STACK_SIZE);
++        const valtype& control = SpanPopBack(stack);
++        const valtype& script = SpanPopBack(stack);
++        if (control.size() < P2MR_CONTROL_BASE_SIZE || control.size() > P2MR_CONTROL_MAX_SIZE || ((control.size() - P2MR_CONTROL_BASE_SIZE) % TAPROOT_CONTROL_NODE_SIZE) != 0) {
++            return set_error(serror, SCRIPT_ERR_P2MR_WRONG_CONTROL_SIZE);
++        }
++        // The low bit of the control byte is unused and must be 1.
++        if ((control[0] & 1) != 1) return set_error(serror, SCRIPT_ERR_P2MR_CONTROL_PARITY);
++        const uint8_t leaf_version = control[0] & TAPROOT_LEAF_MASK;
++        execdata.m_tapleaf_hash = ComputeTapleafHash(leaf_version, script);
++        if (ComputeP2MRMerkleRoot(control, execdata.m_tapleaf_hash) != uint256{program}) {
++            return set_error(serror, SCRIPT_ERR_WITNESS_PROGRAM_MISMATCH);
++        }
++        execdata.m_tapleaf_hash_init = true;
++        if (control.size() == P2MR_CONTROL_BASE_SIZE) {
++            // Depth-zero script tree: anyone-can-spend (reserved for future soft forks).
++            // Policy (not consensus): discourage, like other upgrade hooks.
++            if (flags & SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM) {
++                return set_error(serror, SCRIPT_ERR_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM);
++            }
++            return set_success(serror);
++        }
++        if (leaf_version == TAPROOT_LEAF_TAPSCRIPT) {
++            exec_script = CScript(script.begin(), script.end());
++            execdata.m_validation_weight_left = ::GetSerializeSize(witness.stack) + VALIDATION_WEIGHT_OFFSET;
++            execdata.m_validation_weight_left_init = true;
++            execdata.m_p2mr = true;
++            return ExecuteWitnessScript(stack, exec_script, flags, SigVersion::TAPSCRIPT, checker, execdata, serror);
++        }
++        if (flags & SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_TAPROOT_VERSION) {
++            return set_error(serror, SCRIPT_ERR_DISCOURAGE_UPGRADABLE_TAPROOT_VERSION);
++        }
++        return set_success(serror);
+     } else if (!is_p2sh && CScript::IsPayToAnchor(witversion, program)) {
+         return true;
+     } else {
+@@ -2200,6 +2385,8 @@ const std::map<std::string, script_verify_flag_name>& ScriptFlagNamesToEnum()
+         FLAG_NAME(DISCOURAGE_UPGRADABLE_PUBKEYTYPE),
+         FLAG_NAME(DISCOURAGE_OP_SUCCESS),
+         FLAG_NAME(DISCOURAGE_UPGRADABLE_TAPROOT_VERSION),
++        FLAG_NAME(P2MR),
++        FLAG_NAME(P2MR_PQSIG),
+     };
+ #undef FLAG_NAME
+     return g_names_to_enum;
+diff --git a/src/script/interpreter.h b/src/script/interpreter.h
+index 47d9bfb..4da0c50 100644
+--- a/src/script/interpreter.h
++++ b/src/script/interpreter.h
+@@ -10,6 +10,7 @@
+ #include <hash.h>
+ #include <primitives/transaction.h>
+ #include <script/script.h>
++#include <script/pqsig.h>
+ #include <script/script_error.h>
+ #include <script/verify_flags.h>
+ #include <uint256.h>
+@@ -146,6 +147,16 @@ enum class script_verify_flag_name : uint8_t {
+     // Making unknown public key versions (in BIP 342 scripts) non-standard
+     SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_PUBKEYTYPE,
+ 
++    // PROTOTYPE (pq-softfork): Pay-to-Merkle-Root, BIP-360 (witness v2, 32-byte program)
++    //
++    SCRIPT_VERIFY_P2MR,
++
++    // PROTOTYPE (pq-softfork): post-quantum signature opcodes (OP_CHECKMLSIG*,
++    // OP_CHECKSLHSIG*, OP_CHECKFNSIG*) inside P2MR tapscript leaves.
++    // Has no effect unless SCRIPT_VERIFY_P2MR is also set.
++    //
++    SCRIPT_VERIFY_P2MR_PQSIG,
++
+     // Constants to point to the highest flag in use. Add new flags above this line.
+     //
+     SCRIPT_VERIFY_END_MARKER
+@@ -232,12 +243,20 @@ struct ScriptExecutionData
+ 
+     //! The hash of the corresponding output
+     std::optional<uint256> m_output_hash;
++
++    //! PROTOTYPE (pq-softfork): true when executing a P2MR (witness v2) leaf script.
++    bool m_p2mr = false;
++    //! PROTOTYPE (pq-softfork): true when the executed P2MR leaf contains PQ
++    //! opcodes and SCRIPT_VERIFY_P2MR_PQSIG is set. Enables PQ opcode execution
++    //! and raises the element size limit to MAX_PQ_SCRIPT_ELEMENT_SIZE.
++    bool m_pq_enabled = false;
+ };
+ 
+ /** Signature hash sizes */
+ inline constexpr size_t WITNESS_V0_SCRIPTHASH_SIZE = 32;
+ inline constexpr size_t WITNESS_V0_KEYHASH_SIZE = 20;
+ inline constexpr size_t WITNESS_V1_TAPROOT_SIZE = 32;
++inline constexpr size_t WITNESS_V2_P2MR_SIZE = 32;
+ 
+ inline constexpr uint8_t TAPROOT_LEAF_MASK = 0xfe;
+ inline constexpr uint8_t TAPROOT_LEAF_TAPSCRIPT = 0xc0;
+@@ -245,6 +264,9 @@ inline constexpr size_t TAPROOT_CONTROL_BASE_SIZE = 33;
+ inline constexpr size_t TAPROOT_CONTROL_NODE_SIZE = 32;
+ inline constexpr size_t TAPROOT_CONTROL_MAX_NODE_COUNT = 128;
+ inline constexpr size_t TAPROOT_CONTROL_MAX_SIZE = TAPROOT_CONTROL_BASE_SIZE + TAPROOT_CONTROL_NODE_SIZE * TAPROOT_CONTROL_MAX_NODE_COUNT;
++//! P2MR (BIP-360) control block: 1 control byte + 32*m Merkle path, no internal key.
++inline constexpr size_t P2MR_CONTROL_BASE_SIZE = 1;
++inline constexpr size_t P2MR_CONTROL_MAX_SIZE = P2MR_CONTROL_BASE_SIZE + TAPROOT_CONTROL_NODE_SIZE * TAPROOT_CONTROL_MAX_NODE_COUNT;
+ 
+ extern const HashWriter HASHER_TAPSIGHASH; //!< Hasher with tag "TapSighash" pre-fed to it.
+ extern const HashWriter HASHER_TAPLEAF;    //!< Hasher with tag "TapLeaf" pre-fed to it.
+@@ -285,6 +307,13 @@ public:
+         return false;
+     }
+ 
++    /** PROTOTYPE (pq-softfork): verify a post-quantum signature (optionally followed by a
++     *  1-byte sighash type) against the BIP342 signature message with key_version = scheme id. */
++    virtual bool CheckPQSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, PQScheme scheme, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const
++    {
++        return false;
++    }
++
+     virtual bool CheckLockTime(const CScriptNum& nLockTime) const
+     {
+          return false;
+@@ -308,7 +337,7 @@ enum class MissingDataBehavior
+ };
+ 
+ template<typename T>
+-bool SignatureHashSchnorr(uint256& hash_out, ScriptExecutionData& execdata, const T& tx_to, uint32_t in_pos, uint8_t hash_type, SigVersion sigversion, const PrecomputedTransactionData& cache, MissingDataBehavior mdb);
++bool SignatureHashSchnorr(uint256& hash_out, ScriptExecutionData& execdata, const T& tx_to, uint32_t in_pos, uint8_t hash_type, SigVersion sigversion, const PrecomputedTransactionData& cache, MissingDataBehavior mdb, uint8_t key_version = 0);
+ 
+ template <class T>
+ class GenericTransactionSignatureChecker : public BaseSignatureChecker
+@@ -330,6 +359,7 @@ public:
+     GenericTransactionSignatureChecker(const T* txToIn, unsigned int nInIn, const CAmount& amountIn, const PrecomputedTransactionData& txdataIn, MissingDataBehavior mdb) : txTo(txToIn), m_mdb(mdb), nIn(nInIn), amount(amountIn), txdata(&txdataIn) {}
+     bool CheckECDSASignature(const std::vector<unsigned char>& scriptSig, const std::vector<unsigned char>& vchPubKey, const CScript& scriptCode, SigVersion sigversion) const override;
+     bool CheckSchnorrSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
++    bool CheckPQSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, PQScheme scheme, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override;
+     bool CheckLockTime(const CScriptNum& nLockTime) const override;
+     bool CheckSequence(const CScriptNum& nSequence) const override;
+ };
+@@ -355,6 +385,11 @@ public:
+         return m_checker.CheckSchnorrSignature(sig, pubkey, sigversion, execdata, serror);
+     }
+ 
++    bool CheckPQSignature(std::span<const unsigned char> sig, std::span<const unsigned char> pubkey, PQScheme scheme, SigVersion sigversion, ScriptExecutionData& execdata, ScriptError* serror = nullptr) const override
++    {
++        return m_checker.CheckPQSignature(sig, pubkey, scheme, sigversion, execdata, serror);
++    }
++
+     bool CheckLockTime(const CScriptNum& nLockTime) const override
+     {
+         return m_checker.CheckLockTime(nLockTime);
+diff --git a/src/script/pqsig.cpp b/src/script/pqsig.cpp
+new file mode 100644
+index 0000000..37df98a
+--- /dev/null
++++ b/src/script/pqsig.cpp
+@@ -0,0 +1,72 @@
++// Copyright (c) 2026 The pq-softfork prototype authors
++// Distributed under the MIT software license, see the accompanying
++// file COPYING or http://www.opensource.org/licenses/mit-license.php.
++//
++// PROTOTYPE - NOT AUDITED. Thin wrapper around liboqs; no crypto implemented here.
++
++#include <script/pqsig.h>
++
++#include <script/script.h>
++
++#include <oqs/oqs.h>
++
++#include <cassert>
++#include <mutex>
++
++namespace {
++// Sizes are fixed by the standards / liboqs parameter sets and asserted
++// against liboqs at first use (see GetOQS()).
++// Validation weights: BIP342 charges 50 units per Schnorr check (~50us on a
++// modern core). Costs below were set from measured liboqs verify times on the
++// build box relative to libsecp256k1 Schnorr (see doc/pq-softfork/DESIGN.md).
++const PQSchemeInfo SCHEMES[] = {
++    {PQScheme::MLDSA44, "ML-DSA-44", OQS_SIG_alg_ml_dsa_44, 1312, 2420, 100},
++    {PQScheme::SLHDSA_SHA2_128S, "SLH-DSA-SHA2-128s", OQS_SIG_alg_slh_dsa_pure_sha2_128s, 32, 7856, 500},
++    {PQScheme::FALCON512, "Falcon-512 (padded)", OQS_SIG_alg_falcon_padded_512, 897, 666, 100},
++};
++
++OQS_SIG* GetOQS(PQScheme scheme)
++{
++    static std::once_flag once;
++    static OQS_SIG* sigs[3] = {nullptr, nullptr, nullptr};
++    std::call_once(once, [] {
++        OQS_init();
++        for (size_t i = 0; i < 3; ++i) {
++            sigs[i] = OQS_SIG_new(SCHEMES[i].oqs_alg);
++            assert(sigs[i] != nullptr);
++            assert(sigs[i]->length_public_key == SCHEMES[i].pubkey_size);
++            assert(sigs[i]->length_signature == SCHEMES[i].sig_size);
++        }
++    });
++    return sigs[static_cast<uint8_t>(scheme) - 1];
++}
++} // namespace
++
++const PQSchemeInfo& GetPQSchemeInfo(PQScheme scheme)
++{
++    const uint8_t idx = static_cast<uint8_t>(scheme);
++    assert(idx >= 1 && idx <= 3);
++    return SCHEMES[idx - 1];
++}
++
++std::optional<PQScheme> PQSchemeFromOpcode(uint8_t opcode)
++{
++    switch (opcode) {
++    case OP_CHECKMLSIG: case OP_CHECKMLSIGVERIFY: case OP_CHECKMLSIGADD:
++        return PQScheme::MLDSA44;
++    case OP_CHECKSLHSIG: case OP_CHECKSLHSIGVERIFY: case OP_CHECKSLHSIGADD:
++        return PQScheme::SLHDSA_SHA2_128S;
++    case OP_CHECKFNSIG: case OP_CHECKFNSIGVERIFY: case OP_CHECKFNSIGADD:
++        return PQScheme::FALCON512;
++    default:
++        return std::nullopt;
++    }
++}
++
++bool PQVerify(PQScheme scheme, std::span<const unsigned char> msg, std::span<const unsigned char> sig, std::span<const unsigned char> pubkey)
++{
++    const PQSchemeInfo& info = GetPQSchemeInfo(scheme);
++    if (sig.size() != info.sig_size || pubkey.size() != info.pubkey_size) return false;
++    OQS_SIG* oqs = GetOQS(scheme);
++    return OQS_SIG_verify(oqs, msg.data(), msg.size(), sig.data(), sig.size(), pubkey.data()) == OQS_SUCCESS;
++}
+diff --git a/src/script/pqsig.h b/src/script/pqsig.h
+new file mode 100644
+index 0000000..0e54c4c
+--- /dev/null
++++ b/src/script/pqsig.h
+@@ -0,0 +1,51 @@
++// Copyright (c) 2026 The pq-softfork prototype authors
++// Distributed under the MIT software license, see the accompanying
++// file COPYING or http://www.opensource.org/licenses/mit-license.php.
++//
++// PROTOTYPE - NOT AUDITED. Post-quantum signature verification for the
++// P2MR (BIP-360) + PQ tapscript opcode prototype. All cryptography is
++// delegated to liboqs (Open Quantum Safe, pinned release 0.16.0); nothing
++// in this file implements any cryptographic primitive itself.
++
++#ifndef BITCOIN_SCRIPT_PQSIG_H
++#define BITCOIN_SCRIPT_PQSIG_H
++
++#include <cstddef>
++#include <cstdint>
++#include <optional>
++#include <span>
++
++/** Post-quantum signature schemes supported by the prototype.
++ *  The numeric value doubles as the BIP342 sighash "key_version" so a
++ *  signature can never be replayed across schemes (or against Schnorr,
++ *  which uses key_version 0). */
++enum class PQScheme : uint8_t {
++    MLDSA44 = 0x01,          //!< ML-DSA-44 (FIPS 204), NIST category 2
++    SLHDSA_SHA2_128S = 0x02, //!< SLH-DSA-SHA2-128s (FIPS 205, pure), NIST category 1
++    FALCON512 = 0x03,        //!< Falcon-512 (padded, fixed-length), NIST category 1 (FN-DSA / FIPS 206 not final)
++};
++
++struct PQSchemeInfo {
++    PQScheme scheme;
++    const char* name;      //!< Human readable name
++    const char* oqs_alg;   //!< liboqs algorithm identifier
++    size_t pubkey_size;    //!< Exact public key size in bytes
++    size_t sig_size;       //!< Exact signature size in bytes (without optional sighash byte)
++    int64_t validation_weight; //!< Tapscript validation-weight units charged per non-empty signature check
++};
++
++/** Return the info for a scheme. */
++const PQSchemeInfo& GetPQSchemeInfo(PQScheme scheme);
++
++/** Map a PQ checksig opcode byte to its scheme (nullopt if not a PQ opcode). */
++std::optional<PQScheme> PQSchemeFromOpcode(uint8_t opcode);
++
++/** Verify a raw PQ signature (no sighash byte) over msg with liboqs.
++ *  Returns false on any size mismatch or verification failure. */
++bool PQVerify(PQScheme scheme, std::span<const unsigned char> msg, std::span<const unsigned char> sig, std::span<const unsigned char> pubkey);
++
++/** Maximum script element size inside P2MR leaf scripts that use PQ opcodes
++ *  (fits an SLH-DSA-SHA2-128s signature of 7856 bytes + 1 sighash byte). */
++inline constexpr unsigned int MAX_PQ_SCRIPT_ELEMENT_SIZE = 8000;
++
++#endif // BITCOIN_SCRIPT_PQSIG_H
+diff --git a/src/script/script.cpp b/src/script/script.cpp
+index 4097d13..595cb6a 100644
+--- a/src/script/script.cpp
++++ b/src/script/script.cpp
+@@ -150,6 +150,17 @@ std::string GetOpName(opcodetype opcode)
+     // Opcode added by BIP 342 (Tapscript)
+     case OP_CHECKSIGADD            : return "OP_CHECKSIGADD";
+ 
++    // PROTOTYPE (pq-softfork) post-quantum opcodes (P2MR leaves only)
++    case OP_CHECKMLSIG             : return "OP_CHECKMLSIG";
++    case OP_CHECKMLSIGVERIFY       : return "OP_CHECKMLSIGVERIFY";
++    case OP_CHECKMLSIGADD          : return "OP_CHECKMLSIGADD";
++    case OP_CHECKSLHSIG            : return "OP_CHECKSLHSIG";
++    case OP_CHECKSLHSIGVERIFY      : return "OP_CHECKSLHSIGVERIFY";
++    case OP_CHECKSLHSIGADD         : return "OP_CHECKSLHSIGADD";
++    case OP_CHECKFNSIG             : return "OP_CHECKFNSIG";
++    case OP_CHECKFNSIGVERIFY       : return "OP_CHECKFNSIGVERIFY";
++    case OP_CHECKFNSIGADD          : return "OP_CHECKFNSIGADD";
++
+     case OP_INVALIDOPCODE          : return "OP_INVALIDOPCODE";
+ 
+     } // no default case, so the compiler can warn about missing cases
+diff --git a/src/script/script.h b/src/script/script.h
+index 08cd18f..6d8941b 100644
+--- a/src/script/script.h
++++ b/src/script/script.h
+@@ -210,6 +210,20 @@ enum opcodetype
+     // Opcode added by BIP 342 (Tapscript)
+     OP_CHECKSIGADD = 0xba,
+ 
++    // PROTOTYPE (pq-softfork): post-quantum signature opcodes. These redefine
++    // OP_SUCCESSx opcodes 0xd0-0xd8 but ONLY inside P2MR (witness v2, BIP-360)
++    // tapscript leaves when SCRIPT_VERIFY_P2MR_PQSIG is active. Everywhere else
++    // they keep their old meaning (OP_SUCCESSx in tapscript, invalid elsewhere).
++    OP_CHECKMLSIG = 0xd0,
++    OP_CHECKMLSIGVERIFY = 0xd1,
++    OP_CHECKMLSIGADD = 0xd2,
++    OP_CHECKSLHSIG = 0xd3,
++    OP_CHECKSLHSIGVERIFY = 0xd4,
++    OP_CHECKSLHSIGADD = 0xd5,
++    OP_CHECKFNSIG = 0xd6,
++    OP_CHECKFNSIGVERIFY = 0xd7,
++    OP_CHECKFNSIGADD = 0xd8,
++
+     OP_INVALIDOPCODE = 0xff,
+ };
+ 
+diff --git a/src/script/script_error.cpp b/src/script/script_error.cpp
+index 7fa1274..b7a2239 100644
+--- a/src/script/script_error.cpp
++++ b/src/script/script_error.cpp
+@@ -113,6 +113,18 @@ std::string ScriptErrorString(const ScriptError serror)
+             return "OP_IF/NOTIF argument must be minimal in tapscript";
+         case SCRIPT_ERR_TAPSCRIPT_EMPTY_PUBKEY:
+             return "Empty public key in tapscript";
++        case SCRIPT_ERR_P2MR_STACK_SIZE:
++            return "P2MR witness stack too small (need script + control block; annex alone not allowed)";
++        case SCRIPT_ERR_P2MR_WRONG_CONTROL_SIZE:
++            return "Invalid P2MR control block size";
++        case SCRIPT_ERR_P2MR_CONTROL_PARITY:
++            return "P2MR control byte low bit must be 1";
++        case SCRIPT_ERR_PQ_PUBKEY_SIZE:
++            return "Post-quantum public key has wrong size for its opcode";
++        case SCRIPT_ERR_PQ_SIG_SIZE:
++            return "Post-quantum signature has invalid size";
++        case SCRIPT_ERR_PQ_SIG:
++            return "Invalid post-quantum signature";
+         case SCRIPT_ERR_OP_CODESEPARATOR:
+             return "Using OP_CODESEPARATOR in non-witness script";
+         case SCRIPT_ERR_SIG_FINDANDDELETE:
+diff --git a/src/script/script_error.h b/src/script/script_error.h
+index 60ab3e5..494b765 100644
+--- a/src/script/script_error.h
++++ b/src/script/script_error.h
+@@ -80,6 +80,14 @@ typedef enum ScriptError_t
+     SCRIPT_ERR_TAPSCRIPT_MINIMALIF,
+     SCRIPT_ERR_TAPSCRIPT_EMPTY_PUBKEY,
+ 
++    /* P2MR (BIP-360) + post-quantum signatures (pq-softfork prototype) */
++    SCRIPT_ERR_P2MR_STACK_SIZE,
++    SCRIPT_ERR_P2MR_WRONG_CONTROL_SIZE,
++    SCRIPT_ERR_P2MR_CONTROL_PARITY,
++    SCRIPT_ERR_PQ_PUBKEY_SIZE,
++    SCRIPT_ERR_PQ_SIG_SIZE,
++    SCRIPT_ERR_PQ_SIG,
++
+     /* Constant scriptCode */
+     SCRIPT_ERR_OP_CODESEPARATOR,
+     SCRIPT_ERR_SIG_FINDANDDELETE,
+diff --git a/src/test/script_tests.cpp b/src/test/script_tests.cpp
+index e6e0744..7842909 100644
+--- a/src/test/script_tests.cpp
++++ b/src/test/script_tests.cpp
+@@ -92,6 +92,12 @@ static ScriptErrorDesc script_errors[]={
+     {SCRIPT_ERR_WITNESS_UNEXPECTED, "WITNESS_UNEXPECTED"},
+     {SCRIPT_ERR_WITNESS_PUBKEYTYPE, "WITNESS_PUBKEYTYPE"},
+     {SCRIPT_ERR_TAPSCRIPT_EMPTY_PUBKEY, "TAPSCRIPT_EMPTY_PUBKEY"},
++    {SCRIPT_ERR_P2MR_STACK_SIZE, "P2MR_STACK_SIZE"},
++    {SCRIPT_ERR_P2MR_WRONG_CONTROL_SIZE, "P2MR_WRONG_CONTROL_SIZE"},
++    {SCRIPT_ERR_P2MR_CONTROL_PARITY, "P2MR_CONTROL_PARITY"},
++    {SCRIPT_ERR_PQ_PUBKEY_SIZE, "PQ_PUBKEY_SIZE"},
++    {SCRIPT_ERR_PQ_SIG_SIZE, "PQ_SIG_SIZE"},
++    {SCRIPT_ERR_PQ_SIG, "PQ_SIG"},
+     {SCRIPT_ERR_OP_CODESEPARATOR, "OP_CODESEPARATOR"},
+     {SCRIPT_ERR_SIG_FINDANDDELETE, "SIG_FINDANDDELETE"},
+     {SCRIPT_ERR_SCRIPTNUM, "SCRIPTNUM"}
+diff --git a/src/validation.cpp b/src/validation.cpp
+index c85a3af..1232d06 100644
+--- a/src/validation.cpp
++++ b/src/validation.cpp
+@@ -1133,7 +1133,15 @@ bool MemPoolAccept::PolicyScriptChecks(Workspace& ws)
+     const CTransaction& tx = *ws.m_ptx;
+     TxValidationState& state = ws.m_state;
+ 
+-    constexpr script_verify_flags scriptVerifyFlags = STANDARD_SCRIPT_VERIFY_FLAGS;
++    script_verify_flags scriptVerifyFlags = STANDARD_SCRIPT_VERIFY_FLAGS;
++    // PROTOTYPE (pq-softfork): only validate (and so relay) P2MR / PQ spends once the
++    // deployment is active for the next block. Before that, witness v2 spends stay
++    // non-standard via SCRIPT_VERIFY_DISCOURAGE_UPGRADABLE_WITNESS_PROGRAM.
++    {
++        const CBlockIndex* tip{m_active_chainstate.m_chain.Tip()};
++        if (DeploymentActiveAfter(tip, m_active_chainstate.m_chainman, Consensus::DEPLOYMENT_P2MR)) scriptVerifyFlags |= SCRIPT_VERIFY_P2MR;
++        if (DeploymentActiveAfter(tip, m_active_chainstate.m_chainman, Consensus::DEPLOYMENT_PQSIG)) scriptVerifyFlags |= SCRIPT_VERIFY_P2MR_PQSIG;
++    }
+ 
+     // Check input scripts and signatures.
+     // This is done last to help prevent CPU exhaustion denial-of-service attacks.
+@@ -2284,6 +2292,14 @@ script_verify_flags GetBlockScriptFlags(const CBlockIndex& block_index, const Ch
+         flags |= SCRIPT_VERIFY_NULLDUMMY;
+     }
+ 
++    // PROTOTYPE (pq-softfork): BIP-360 P2MR and PQ signature opcodes (BIP9 deployments)
++    if (DeploymentActiveAt(block_index, chainman, Consensus::DEPLOYMENT_P2MR)) {
++        flags |= SCRIPT_VERIFY_P2MR;
++    }
++    if (DeploymentActiveAt(block_index, chainman, Consensus::DEPLOYMENT_PQSIG)) {
++        flags |= SCRIPT_VERIFY_P2MR_PQSIG;
++    }
++
+     return flags;
+ }
+ 
+-- 
+2.47.3
+

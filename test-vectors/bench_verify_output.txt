@@ -1,0 +1,4 @@
+BIP340 Schnorr         pk    32 B  sig    64 B  verify     24.2 us  (x1.0 Schnorr)  ok=1
+ML-DSA-44              pk  1312 B  sig  2420 B  verify     14.4 us  (x0.6 Schnorr)  sign      52.1 us  ok=1
+SLH_DSA_PURE_SHA2_128S pk    32 B  sig  7856 B  verify    445.5 us  (x18.4 Schnorr)  sign  474294.0 us  ok=1
+Falcon-padded-512      pk   897 B  sig   666 B  verify     30.4 us  (x1.3 Schnorr)  sign     171.2 us  ok=1

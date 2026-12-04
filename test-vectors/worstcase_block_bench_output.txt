@@ -1,0 +1,4 @@
+BENCH schnorr_verify_us=32.87 taproot_worst_block_s=2.630 (80000 checks)
+BENCH ML-DSA-44 n=26 witness=97253 verify_us=72.5 checks_per_block=1069 worst_block_s=0.078 ratio_vs_taproot=0.03 fair_weight=110 weight=150 old_rule_block_s=2.901
+BENCH SLH-DSA-SHA2-128s n=12 witness=94755 verify_us=514.2 checks_per_block=507 worst_block_s=0.260 ratio_vs_taproot=0.10 fair_weight=782 weight=1100 old_rule_block_s=2.057
+BENCH Falcon-512 (padded) n=63 witness=98949 verify_us=36.9 checks_per_block=2547 worst_block_s=0.094 ratio_vs_taproot=0.04 fair_weight=56 weight=100 old_rule_block_s=1.474

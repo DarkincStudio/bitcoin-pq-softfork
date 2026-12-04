@@ -1,0 +1,10 @@
+5a1a854b0dc9f2141bdc771c555ee60c37950183
+liboqs tag 0.16.0
+
+Consensus build (required; enforced at compile time in bitcoin/src/script/pqsig.cpp):
+  -DOQS_DIST_BUILD=OFF -DOQS_OPT_TARGET=generic -DOQS_USE_OPENSSL=OFF
+  -DOQS_ENABLE_SIG_ml_dsa_44_x86_64=OFF -DOQS_ENABLE_SIG_falcon_padded_512_avx2=OFF
+  -DOQS_MINIMAL_BUILD="SIG_ml_dsa_44;SIG_slh_dsa_pure_sha2_128s;SIG_falcon_padded_512"
+  static library, installed to oqs-install-portable/
+Implementations compiled in: mldsa-native ML-DSA-44 ref, PQClean falcon-padded-512 clean, slh_dsa_c pure SHA2-128s.
+pqsig.cpp static_asserts OQS_VERSION 0.16.0 and checks OQS_version() at runtime.

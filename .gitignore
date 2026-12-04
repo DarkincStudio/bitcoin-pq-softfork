@@ -1,0 +1,23 @@
+# Local Bitcoin Core and liboqs checkouts / builds (clone these yourself; see README)
+/bitcoin/
+/liboqs/
+/bips-ref/
+/oqs-build-*/
+/oqs-install-*/
+
+# Build artefacts
+*.o
+*.a
+*.so
+*.so.*
+*.pyc
+__pycache__/
+*.egg-info/
+.cache/
+
+# Editor / OS
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/

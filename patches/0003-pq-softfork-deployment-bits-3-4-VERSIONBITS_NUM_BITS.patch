@@ -1,0 +1,143 @@
+From e4fd02f75b53c2634e85b5cccc2247b5b036a306 Mon Sep 17 00:00:00 2001
+From: pq-softfork prototype <pq@local>
+Date: Sun, 29 Nov 2026 09:58:32 +0000
+Subject: [PATCH 3/5] pq-softfork: deployment bits 3/4
+ (VERSIONBITS_NUM_BITS=5), off by default on regtest (opt in via -vbparams),
+ add feature_p2mr_pq to test_runner
+
+---
+ src/kernel/chainparams.cpp         | 28 ++++++++++++++--------------
+ test/functional/feature_p2mr_pq.py |  4 +++-
+ test/functional/test_runner.py     |  1 +
+ 3 files changed, 18 insertions(+), 15 deletions(-)
+
+diff --git a/src/kernel/chainparams.cpp b/src/kernel/chainparams.cpp
+index 7c4bbe8..ce7d20b 100644
+--- a/src/kernel/chainparams.cpp
++++ b/src/kernel/chainparams.cpp
+@@ -137,7 +137,7 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+ 
+         // PROTOTYPE (pq-softfork): P2MR, BIP-360. Never active on this network.
+-        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 4;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 3;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].min_activation_height = 0;
+@@ -145,7 +145,7 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].period = 2016;
+ 
+         // PROTOTYPE (pq-softfork): PQ signature opcodes. Never active on this network.
+-        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 5;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 4;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].min_activation_height = 0;
+@@ -283,7 +283,7 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+ 
+         // PROTOTYPE (pq-softfork): P2MR, BIP-360. Never active on this network.
+-        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 4;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 3;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].min_activation_height = 0;
+@@ -291,7 +291,7 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].period = 2016;
+ 
+         // PROTOTYPE (pq-softfork): PQ signature opcodes. Never active on this network.
+-        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 5;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 4;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].min_activation_height = 0;
+@@ -406,7 +406,7 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+ 
+         // PROTOTYPE (pq-softfork): P2MR, BIP-360. Never active on this network.
+-        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 4;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 3;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].min_activation_height = 0;
+@@ -414,7 +414,7 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].period = 2016;
+ 
+         // PROTOTYPE (pq-softfork): PQ signature opcodes. Never active on this network.
+-        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 5;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 4;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].min_activation_height = 0;
+@@ -573,7 +573,7 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 2016;
+ 
+         // PROTOTYPE (pq-softfork): P2MR, BIP-360. Never active on this network.
+-        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 4;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 3;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].min_activation_height = 0;
+@@ -581,7 +581,7 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].period = 2016;
+ 
+         // PROTOTYPE (pq-softfork): PQ signature opcodes. Never active on this network.
+-        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 5;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 4;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].min_activation_height = 0;
+@@ -678,17 +678,17 @@ public:
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].threshold = 108; // 75%
+         consensus.vDeployments[Consensus::DEPLOYMENT_TESTDUMMY].period = 144; // Faster than normal for regtest (144 instead of 2016)
+ 
+-        // PROTOTYPE (pq-softfork): P2MR, BIP-360. Signalling-activatable on regtest.
+-        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 4;
+-        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nStartTime = 0;
++        // PROTOTYPE (pq-softfork): P2MR, BIP-360. Off by default on regtest; enable miner signalling with -vbparams.
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].bit = 3;
++        consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE; // opt in with -vbparams=p2mr:0:9223372036854775807
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].min_activation_height = 0;
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].threshold = 108; // 75%
+         consensus.vDeployments[Consensus::DEPLOYMENT_P2MR].period = 144;
+ 
+-        // PROTOTYPE (pq-softfork): PQ signature opcodes. Signalling-activatable on regtest.
+-        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 5;
+-        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nStartTime = 0;
++        // PROTOTYPE (pq-softfork): PQ signature opcodes. Off by default on regtest; enable miner signalling with -vbparams.
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].bit = 4;
++        consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nStartTime = Consensus::BIP9Deployment::NEVER_ACTIVE; // opt in with -vbparams=pqsig:0:9223372036854775807
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].nTimeout = Consensus::BIP9Deployment::NO_TIMEOUT;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].min_activation_height = 0;
+         consensus.vDeployments[Consensus::DEPLOYMENT_PQSIG].threshold = 108; // 75%
+diff --git a/test/functional/feature_p2mr_pq.py b/test/functional/feature_p2mr_pq.py
+index 1fba171..a979415 100755
+--- a/test/functional/feature_p2mr_pq.py
++++ b/test/functional/feature_p2mr_pq.py
+@@ -45,7 +45,9 @@ class P2MRPQTest(BitcoinTestFramework):
+         self.num_nodes = 2
+         self.setup_clean_chain = True
+         # node1 = "old" node: P2MR / PQSIG never activate there.
+-        self.extra_args = [[], ["-vbparams=p2mr:-2:-2", "-vbparams=pqsig:-2:-2"]]
++        # node0 = upgraded node: deployments start at genesis (BIP9 signalling, period 144, threshold 108).
++        self.extra_args = [["-vbparams=p2mr:0:9223372036854775807", "-vbparams=pqsig:0:9223372036854775807"],
++                           ["-vbparams=p2mr:-2:-2", "-vbparams=pqsig:-2:-2"]]
+ 
+     def status(self, node, dep):
+         d = node.getdeploymentinfo()["deployments"].get(dep)
+diff --git a/test/functional/test_runner.py b/test/functional/test_runner.py
+index d56051c..e6ec009 100755
+--- a/test/functional/test_runner.py
++++ b/test/functional/test_runner.py
+@@ -104,6 +104,7 @@ BASE_SCRIPTS = [
+     # vv Tests less than 5m vv
+     'feature_fee_estimation.py',
+     'feature_taproot.py',
++    'feature_p2mr_pq.py',
+     'feature_block.py',
+     'mempool_ephemeral_dust.py',
+     'wallet_conflicts.py',
+-- 
+2.47.3
+

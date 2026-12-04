@@ -1,0 +1,5 @@
+schnorr_us 30.69 (ok=1)
+liboqs 0.16.0
+ML-DSA-44 verify_us 73.13 ratio_vs_schnorr 2.38 fair_weight 119 (ok=1)
+SLH_DSA_PURE_SHA2_128S verify_us 496.26 ratio_vs_schnorr 16.17 fair_weight 808 (ok=1)
+Falcon-padded-512 verify_us 35.36 ratio_vs_schnorr 1.15 fair_weight 58 (ok=1)
