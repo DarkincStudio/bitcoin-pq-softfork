@@ -21,3 +21,6 @@ __pycache__/
 *~
 .idea/
 .vscode/
+
+# Locally built benchmark binary (scripts/bench.sh default output)
+/pq_verify_bench

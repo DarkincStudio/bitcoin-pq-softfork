@@ -116,8 +116,10 @@ python3 bitcoin/build-pq/test/functional/feature_p2mr_pq.py
 the official construction-vector check can run. To run that check on its own:
 
 ```bash
-git clone --depth 1 --filter=blob:none --sparse https://github.com/bitcoin/bips.git bips-ref
+git clone --filter=blob:none --sparse https://github.com/bitcoin/bips.git bips-ref
 git -C bips-ref sparse-checkout set bip-0360
+git -C bips-ref fetch --depth 1 origin "$(awk 'NR==1{print; exit}' BIPS_PIN.txt)"
+git -C bips-ref checkout --detach "$(awk 'NR==1{print; exit}' BIPS_PIN.txt)"
 python3 tools/check_bip360_vectors.py
 ```
 
